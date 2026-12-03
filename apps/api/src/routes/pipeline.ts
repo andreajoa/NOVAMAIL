@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import { prefixedId } from "../lib/crypto";
 import { errors, zodMessage } from "../lib/http";
-import { applyTags } from "./funnels";
+import { applyTags, onDealStageChanged } from "./funnels";
 import { emit } from "../lib/events";
 
 export interface Stage { id: string; name: string; kind: "open" | "won" | "lost"; probability: number }
@@ -121,6 +121,7 @@ deals.post("/", async (c) => {
   await c.env.DB.prepare("INSERT INTO deals (id, account_id, pipeline_id, stage_id, title, email, value_cents, currency, owner_user_id, close_date, position, status, notes, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
     .bind(id, p.accountId, pl.id, stage.id, b.data.title, b.data.email ?? null, b.data.value_cents, b.data.currency, b.data.owner_user_id ?? p.userId ?? null, b.data.close_date ?? null, now, stage.kind === "open" ? "open" : stage.kind, b.data.notes ?? null, now, now).run();
   await log(c.env, p.accountId, b.data.email ?? null, "deal_created", { deal: id, title: b.data.title, value_cents: b.data.value_cents });
+  if (b.data.email) c.executionCtx.waitUntil(onDealStageChanged(c.env, p.accountId, stage.id, b.data.email));
   return c.json({ object: "deal", id }, 201);
 });
 
@@ -148,6 +149,7 @@ deals.patch("/:id", async (c) => {
     await emit(c.env, p.accountId, "deal.stage_changed", { ...ev, from_stage: d.stage_id, to_stage: stage.id });
     if (status !== d.status && status !== "open") await emit(c.env, p.accountId, status === "won" ? "deal.won" : "deal.lost", ev);
     if (email && status !== d.status && status !== "open") await applyTags(c.env, p.accountId, email, [`deal-${status}`], [status === "won" ? "deal-lost" : "deal-won"]);
+    if (email) c.executionCtx.waitUntil(onDealStageChanged(c.env, p.accountId, stage.id, email));
   }
   return c.json({ object: "deal", id: d.id, stage_id: stage.id, status });
 });

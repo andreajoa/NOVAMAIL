@@ -3,7 +3,7 @@ import type { Env } from "../env";
 import { enqueueCustomerEvent } from "./webhooks";
 
 export const EMAIL_EVENTS = ["email.delivered", "email.delivery_delayed", "email.bounced", "email.held", "email.opened", "email.clicked", "email.complained"] as const;
-export const APP_EVENTS = ["contact.created", "contact.tagged", "contact.unsubscribed", "form.submitted", "order.created", "cart.abandoned", "deal.stage_changed", "deal.won", "deal.lost"] as const;
+export const APP_EVENTS = ["contact.created", "contact.tagged", "contact.unsubscribed", "contact.page_visited", "form.submitted", "order.created", "cart.abandoned", "deal.stage_changed", "deal.won", "deal.lost"] as const;
 export const EVENTS = [...EMAIL_EVENTS, ...APP_EVENTS] as const;
 export type EventType = (typeof EVENTS)[number];
 
@@ -19,6 +19,7 @@ export const SAMPLES: Record<EventType, Record<string, unknown>> = {
   "contact.created": { email: "ana@example.com", first_name: "Ana", last_name: "Rivera", list_id: "aud_example", source: "api", created_at: T },
   "contact.tagged": { email: "ana@example.com", tag: "vip", created_at: T },
   "contact.unsubscribed": { email: "ana@example.com", created_at: T },
+  "contact.page_visited": { email: "ana@example.com", event: "page_visit", url: "https://yourbrand.com/pricing", created_at: T },
   "form.submitted": { form_id: "frm_example", form_name: "Homepage popup", email: "ana@example.com", first_name: "Ana", list_id: "aud_example", double_optin: true, page: "https://yourbrand.com/", created_at: T },
   "order.created": { store_id: "st_example", order_id: "5001", email: "ana@example.com", total: 98.0, currency: "USD", items: [{ title: "Linen Shirt", qty: 2, price: 49.0 }], attributed_campaign: "bc_example", attributed_funnel: null, created_at: T },
   "cart.abandoned": { store_id: "st_example", cart_id: "ck1", email: "ana@example.com", total: 98.0, currency: "USD", checkout_url: "https://yourbrand.com/checkouts/ck1", created_at: T },

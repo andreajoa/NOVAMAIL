@@ -9,7 +9,7 @@ import { apiKeys, me, suppressions, usage, webhooks } from "./routes/account";
 import { auth } from "./routes/auth";
 import { billing, stripeHooks } from "./routes/billing";
 import { audiences, broadcasts, processBroadcasts, unsubscribe } from "./routes/marketing";
-import { contactTags, funnels, processFunnels } from "./routes/funnels";
+import { contactEvents, contactTags, funnels, processFunnels } from "./routes/funnels";
 import { track } from "./routes/track";
 import { crmFields, people, segments } from "./routes/crm";
 import { processWarmups } from "./lib/ip-pools";
@@ -18,14 +18,14 @@ import { reports } from "./routes/reports";
 import { team } from "./routes/team";
 import { commerceApi, processCarts, storeHooks, stores } from "./routes/commerce";
 import { ai } from "./routes/ai";
-import { tools } from "./routes/tools";
+import { publicTools, tools } from "./routes/tools";
 import { deals, pipelines, tasks } from "./routes/pipeline";
 import { integrations } from "./routes/integrations";
 import { channels, messages, messagingHooks } from "./routes/messaging";
 import { mcp } from "./routes/mcp";
 import { media, serveMedia, templates } from "./routes/templates";
 import { admin } from "./routes/admin";
-import { domains } from "./routes/domains";
+import { domains, publicDomains } from "./routes/domains";
 import { emails, processScheduled } from "./routes/emails";
 import { postalHooks } from "./routes/postal-hooks";
 import { sesHooks } from "./routes/ses-hooks";
@@ -118,6 +118,8 @@ app.route("/hooks/ses", sesHooks);
 app.route("/hooks/stripe", stripeHooks);
 app.route("/u", unsubscribe);
 app.route("/f", publicForms);
+app.route("/d", publicDomains);
+app.route("/public/tools", publicTools);
 app.route("/hooks/store", storeHooks);
 app.route("/hooks/messaging", messagingHooks);
 // Public media used inside emails (immutable, edge-cached).
@@ -156,6 +158,7 @@ app.route("/templates", templates);
 app.route("/media", media);
 app.route("/funnels", funnels);
 app.route("/contacts/tags", contactTags);
+app.route("/contacts/events", contactEvents);
 app.route("/people", people);
 app.route("/segments", segments);
 app.route("/crm/fields", crmFields);
@@ -199,12 +202,15 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
       url.pathname = url.pathname.slice(4) || "/";
       return app.fetch(new Request(url, req), withDb(env), ctx);
     }
+    if (url.pathname.startsWith("/d/")) {
+      return app.fetch(req, withDb(env), ctx);
+    }
     // Public marketing site (server-rendered for search engines and AI crawlers).
     const page = site(req, /(?:^|;\s*)nm_session=/.test(req.headers.get("cookie") ?? ""));
     if (page) {
       page.headers.set("x-content-type-options", "nosniff");
       page.headers.set("referrer-policy", "strict-origin-when-cross-origin");
-      if (!page.headers.has("content-security-policy")) page.headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'");
+      if (!page.headers.has("content-security-policy")) page.headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
       return page;
     }
     if (env.ASSETS) {

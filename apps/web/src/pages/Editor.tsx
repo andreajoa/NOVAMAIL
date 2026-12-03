@@ -432,9 +432,9 @@ export function Editor({ id }: { id: string }) {
         <Input value={name} onChange={(e) => (setName(e.target.value), setDirty(true))} placeholder={L.name} className="!w-48" />
         <Input value={subject} onChange={(e) => (setSubject(e.target.value), setDirty(true))} placeholder={L.subject} className="!w-72 flex-1" />
         <Seg value={mode} options={[["edit", L.edit], ["desktop", L.desktop], ["mobile", L.mobile], ["dark", lang === "pt" ? "Escuro" : "Dark"], ["check", lang === "pt" ? "Checar" : "Check"]]} onChange={setMode} />
-        <Input value={from} onChange={(e) => setFrom(e.target.value)} placeholder={L.testFrom} className="!w-56" />
+        <Input value={from} onChange={(e) => setFrom(e.target.value)} placeholder={lang === "pt" ? "Remetente (opcional p/ teste)" : "From (optional for preview)"} className="!w-56" />
         {design && <Button variant="ghost" onClick={() => setAiOpen(true)}><Wand2 size={14} /> {AI_L.open}</Button>}
-        <Button variant="ghost" onClick={() => test.mutate()} disabled={test.isPending || !from}><Send size={14} /> {L.test}</Button>
+        <Button variant="ghost" onClick={() => test.mutate()} disabled={test.isPending}><Send size={14} /> {L.test}</Button>
         <Button onClick={() => save.mutate()} disabled={save.isPending}>{dirty ? L.save : L.saved}</Button>
       </header>
       {(save.error || test.error || test.data) && (

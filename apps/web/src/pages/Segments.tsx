@@ -104,7 +104,8 @@ export function Segments() {
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button variant="ghost" className="h-8 text-xs" onClick={() => navigate(`/contacts?segment=${s.id}`)}><Users size={14} /> {L.view}</Button>
-                <Button className="h-8 text-xs" onClick={() => send.mutate(s.id)} disabled={send.isPending || !s.count}><Megaphone size={14} /> {L.send}</Button>
+                <Button className="h-8 text-xs" onClick={() => navigate(`/broadcasts?segment=${s.id}`)}><Megaphone size={14} /> {L.send}</Button>
+                <Button variant="ghost" className="h-8 text-xs" onClick={() => send.mutate(s.id)} disabled={send.isPending || !s.count}>{pt ? "Criar lista fixa" : "Snapshot list"}</Button>
                 <button className="ml-auto p-1 text-zinc-400 hover:text-red-600" onClick={() => confirm(`${L.del} ${s.name}?`) && del.mutate(s.id)}><Trash2 size={15} /></button>
               </div>
             </Card>

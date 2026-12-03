@@ -1,6 +1,6 @@
 import { EXPLAIN_CSS, costChart, howItWorks } from "./explainers";
 import { home, HOME_CSS } from "./home";
-import { pricingCards } from "./pricing";
+import { pricingCards, savingsCalculator } from "./pricing";
 import { API_DOCS, esc, type Page } from "./layout";
 
 const HOME_EN = home("en");
@@ -82,18 +82,17 @@ export const PAGES: Page[] = [
     description: "Email marketing with a built-in CRM: campaigns, automated funnels, contact profiles, engagement scoring and smart segments — from your own domain. Plans from $12/month.",
     h1: "Turn your customer list into sales — with emails that reach the inbox.",
     lead: "Send newsletters, promotions and announcements to your customers from your own domain — and order confirmations from your store or app. Plans from $12/month for 10,000 emails, unlimited contacts.",
-    alternates: { en: "/", pt: "/pt/" },
+    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "pt-BR": "/pt/" },
     priority: 1,
     ...HOME_EN,
     extraCss: HOME_CSS,
     faq: [
-      ["What is NovaMail?", "NovaMail is an email marketing and transactional email platform. You can send campaigns and newsletters to your contact lists from your own domain, and send automatic emails (order confirmations, password resets) from your website or app through an API."],
-      ["Is there a free plan?", "No. NovaMail is paid-only, which keeps spammers off the platform and protects everyone's delivery. You can create an account and set up domains, lists, templates and funnels before subscribing. Starter is $12/month for 10,000 emails, Pro $25/month for 30,000 and Scale $79/month for 100,000."],
-      ["Can I send newsletters and promotions?", "Yes. Create a contact list, import your customers and send a campaign. Every campaign includes one-click unsubscribe, which Gmail and Yahoo require for bulk senders."],
-      ["Do I need my own domain?", "Yes. You send from your own domain (for example hello@yourbrand.com). NovaMail shows the SPF, DKIM and DMARC records to add and verifies them for you. Using your own domain is what keeps your emails out of spam."],
-      ["Can I import contacts from Mailchimp or a spreadsheet?", "Yes. Export your list as CSV (email, first name, last name) and paste or upload it into a NovaMail list. Only import people who agreed to receive your emails."],
-      ["Is NovaMail compatible with the Resend API?", "Yes. The /emails and /emails/batch endpoints accept the same payloads as Resend, so the official Resend SDKs work by changing only the base URL to https://api.novamail.nexaclouds.online."],
-      ["Do you allow purchased lists or cold email?", "No. NovaMail is for people who opted in to hear from you. Purchased, rented or scraped lists are forbidden by our Acceptable Use Policy, and accounts with high bounce or complaint rates are paused automatically."],
+      ["What is NovaMail?", "NovaMail is an email marketing, visual automation, CRM and transactional email platform. Send campaigns and automated funnels to your customer lists from your own domain, and trigger receipts or OTP codes from your app via a Resend-compatible REST API."],
+      ["How does 1-click domain setup work for non-technical users?", "Paste your website URL and NovaMail isolates sending on mail.yourbrand.com (leaving your Google Workspace or Microsoft 365 inbox untouched), detects your DNS host, and sets up Cloudflare, GoDaddy, Hostinger, DigitalOcean or Porkbun in 1 click — or creates a 7-day read-only link you can send your webmaster on WhatsApp."],
+      ["Is there a free plan or can I test before paying?", "NovaMail is paid-only to keep spammers off the platform and protect inbox placement, but creating an account costs nothing: you can connect your domain, send up to 5 real [TEST] preview emails per day to your own inbox, and try any plan backed by a 14-day money-back guarantee."],
+      ["Can I migrate from ActiveCampaign, Mailchimp or Brevo in 1 click?", "Yes. Use the 1-Click Migrate tool in Contacts to pull active subscribers, tags and custom fields directly via API (your key is used once in memory and discarded), or upload any CSV."],
+      ["Is NovaMail compatible with the Resend API?", "Yes. The /emails and /emails/batch endpoints accept the exact same payloads as Resend, so official Resend SDKs work by changing only baseUrl to https://api.novamail.nexaclouds.online."],
+      ["Do you allow purchased lists or cold email?", "No. NovaMail is strictly for opted-in subscribers and transactional recipients under US CAN-SPAM, Canada CASL, UK GDPR/PECR, Australia Spam Act 2003 and Brazil LGPD."],
     ],
   },
   {
@@ -103,14 +102,16 @@ export const PAGES: Page[] = [
     description: "E-mail marketing com CRM embutido: campanhas, funis automáticos, ficha de cada contato, pontuação de engajamento e segmentos — com o seu domínio. Planos a partir de US$12/mês.",
     h1: "Transforme sua lista de clientes em vendas — com e-mails que chegam na caixa de entrada.",
     lead: "Envie newsletters, promoções e novidades para seus clientes com o seu próprio domínio — e confirmações de pedido da sua loja ou app. Planos a partir de US$12/mês para 10.000 e-mails, contatos ilimitados.",
-    alternates: { en: "/", pt: "/pt/" },
-    priority: 0.9,
+    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "pt-BR": "/pt/" },
+    priority: 0.95,
     ...HOME_PT,
     extraCss: HOME_CSS,
     faq: [
-      ["O que é o NovaMail?", "Uma plataforma de e-mail marketing e e-mail transacional: você envia campanhas e newsletters para suas listas com o seu domínio e e-mails automáticos (pedidos, senhas) do seu site ou app por API."],
-      ["Tem plano grátis?", "Não. O NovaMail é só pago, o que mantém spammers fora e protege a entrega de todos. Você pode criar a conta e configurar domínios, listas, modelos e funis antes de assinar. Starter custa US$12/mês (10.000 e-mails), Pro US$25/mês (30.000) e Scale US$79/mês (100.000)."],
-      ["Posso usar listas compradas?", "Não. Só envie para quem aceitou receber seus e-mails. Contas com muitas devoluções ou reclamações são pausadas automaticamente."],
+      ["O que é o NovaMail?", "O NovaMail une e-mail marketing, funis visuais estilo ActiveCampaign, CRM completo, recuperação de lojas/Pix (Shopify, WooCommerce, Stripe, Hotmart, Kiwify e Asaas) e API transacional compatível com Resend — cobrando apenas por e-mail enviado, com contatos ilimitados."],
+      ["Sou leigo em DNS. Consigo conectar meu domínio sozinho?", "Sim. Digite o endereço do seu site e o NovaMail cria o subdomínio seguro mail.suamarca.com (sem mexer no seu e-mail profissional atual), detecta onde está hospedado e configura Cloudflare, GoDaddy, Hostinger, DigitalOcean ou Porkbun em 1 clique — ou gera um link pronto para mandar no WhatsApp de quem cuida do seu site."],
+      ["Posso testar antes de assinar?", "Sim. Criar a conta não custa nada: você conecta o domínio, testa o editor, envia até 5 prévias reais [TEST] por dia para o seu próprio e-mail e conta com garantia de reembolso de 14 dias na primeira assinatura."],
+      ["Consigo migrar do RD Station, ActiveCampaign, Mailchimp ou Brevo?", "Sim. Há importação direta em 1 clique via API para ActiveCampaign, Mailchimp e Brevo (trazendo contatos ativos, etiquetas e campos personalizados) e importação imediata por CSV para RD Station e LeadLovers."],
+      ["Posso usar listas compradas?", "Não. O NovaMail aceita apenas contatos com consentimento (LGPD). Contas com altas taxas de devolução ou denúncia de spam são pausadas automaticamente para proteger a entregabilidade de todos."],
     ],
   },
   {
@@ -150,7 +151,8 @@ export const PAGES: Page[] = [
     lead: "Every plan includes every feature — automations, CRM and sales pipeline, forms, A/B tests, AI writer, Shopify revenue, SMS/WhatsApp and the API. Unlimited contacts, cancel any time.",
     priority: 0.9,
     extraCss: EXPLAIN_CSS,
-    body: `<section>${pricingCards("en")}</section>${costChart()}${howItWorks()}
+    alternates: { en: "/pricing", "pt-BR": "/pt/precos" },
+    body: `<section>${savingsCalculator("en")}${pricingCards("en")}</section>${costChart()}${howItWorks()}
 <section style="margin-top:28px">${PLANS_TABLE}</section>
 <section class="prose"><h2>What counts as an email?</h2><p>Each recipient of each message is one email. A campaign to 2,000 contacts uses 2,000 emails; an order confirmation to one customer uses one.</p>
 <h2>What happens if I hit my limit?</h2><p>API requests return HTTP 429 with a clear message and running campaigns pause automatically. Upgrade in the dashboard and sending resumes immediately.</p></section>`,
@@ -175,8 +177,8 @@ export const PAGES: Page[] = [
       ["Bulk actions", "Select contacts to tag, untag or add to a list in one click. Export everything to CSV (spreadsheet-safe)."],
       ["Privacy built in", "Delete a person everywhere with one click (GDPR/LGPD right to erasure). Unsubscribes are honoured across every list."],
     ])}</section>
-<section class="prose"><h2>From segment to campaign in one click</h2><p>Build a segment like “clicked in the last 7 days <em>and</em> tagged <code>vip</code>”, watch the count update live, and press <strong>Send campaign</strong> — NovaMail freezes the segment into a list and opens the campaign composer with it selected.</p>
-<h2>Feeds your funnels</h2><p>Tags written by your store (<code>POST /contacts/tags</code>) or by funnel steps start other funnels, and funnel conditions can branch on tags and engagement. The CRM and automations share one source of truth.</p></section>`,
+<section class="prose"><h2>From dynamic segment to campaign in one click</h2><p>Build a segment like “clicked in the last 7 days <em>and</em> tagged <code>vip</code>”, watch the count update live, and press <strong>Send campaign</strong> — NovaMail evaluates your segment dynamically at the exact moment of send and skips any excluded tags such as <code>purchased</code>.</p>
+<h2>Site pixel &amp; automation triggers</h2><p>Install the lightweight <code>/t/site.js</code> pixel to track high-intent page visits (like <code>/pricing</code>) for opted-in contacts, boost lead scores automatically, and trigger branching funnels with CRM deal creation.</p></section>`,
     faq: [
       ["Is the CRM included in every plan?", "Yes. Contacts are unlimited on every plan, and the CRM, segments and scoring are included at no extra cost."],
       ["How is the engagement score calculated?", "From opens and clicks in the last 30 days plus recency. Clicks weigh more than opens. Unsubscribed contacts score 0."],
@@ -185,14 +187,14 @@ export const PAGES: Page[] = [
   },
   {
     path: "/integrations",
-    title: "NovaMail Integrations: Zapier, Make, n8n, Shopify, WooCommerce | NovaMail",
+    title: "Integrations: Shopify, Woo, Zapier, Make & n8n | NovaMail",
     description: "Connect NovaMail to Shopify, WooCommerce, Zapier, Make and n8n. Instant triggers for new contacts, orders, abandoned carts, deals and email events; actions to add contacts, tag, send email and create deals.",
     h1: "Connect NovaMail to everything you use",
     lead: "Native Shopify and WooCommerce sync for abandoned carts and revenue, plus instant triggers and actions for Zapier, Make and n8n — and Claude Code or Codex through MCP.",
     priority: 0.8,
     body: `<section>${cards([
-      ["Shopify", "Orders, checkouts and products sync through signed webhooks. Abandoned carts start your recovery funnel; revenue is attributed to the campaign or funnel that drove it."],
-      ["WooCommerce", "Orders and products sync through signed WooCommerce webhooks; carts can be sent through the API."],
+      ["Shopify & WooCommerce", "Orders, checkouts and products sync through signed webhooks. Abandoned carts start your recovery funnel; revenue is attributed to the campaign or funnel that drove it."],
+      ["Stripe, Hotmart, Kiwify & Asaas", "Native signed webhooks for SaaS checkouts, digital courses, Pix and boletos — auto-tagging unpaid checkouts and exiting recovery funnels the second payment clears."],
       ["Zapier", "Instant triggers (REST hooks): new contact, tagged, unsubscribed, form submitted, new order, cart abandoned, deal won, email opened/clicked/bounced. Actions: add contact, tag, send email, create deal, create task, record order."],
       ["Make & n8n", "Use any webhook module: subscribe with one API call, receive signed JSON events, map fields from sample payloads."],
       ["Claude Code & Codex", "A least-privilege MCP server lets AI agents build funnels and templates without touching billing, keys or sending."],

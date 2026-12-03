@@ -7,6 +7,7 @@ import { prefixedId, uuidv7 } from "../lib/crypto";
 import { errors, zodMessage } from "../lib/http";
 import { applyTags, onAudienceJoin } from "./funnels";
 import { emit } from "../lib/events";
+import { fetchCompetitorContacts } from "../lib/migrator";
 
 const tagsOf = (s: unknown): string[] => { try { const v = JSON.parse(String(s ?? "[]")); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
 const DAY = 86_400_000;
@@ -52,11 +53,11 @@ export async function loadPeople(env: Env, accountId: string, now = Date.now()):
               MAX(created_at) AS last_at
          FROM email_events WHERE account_id = ?1 AND recipient IS NOT NULL AND machine != 1 GROUP BY recipient`,
     ).bind(accountId, now - 30 * DAY),
-    env.DB.prepare("SELECT email, MAX(created_at) AS last_at FROM activities WHERE account_id = ? GROUP BY email").bind(accountId),
+    env.DB.prepare("SELECT email, MAX(created_at) AS last_at, SUM(CASE WHEN type IN ('order','page_visit') AND created_at > ?2 THEN 1 ELSE 0 END) AS intent_hits FROM activities WHERE account_id = ?1 GROUP BY email").bind(accountId, now - 30 * DAY),
   ]);
   const dmap = new Map((data!.results as any[]).map((d) => [d.email, d]));
   const emap = new Map((eng!.results as any[]).map((e) => [String(e.email).toLowerCase(), e]));
-  const amap = new Map((acts!.results as any[]).map((a) => [a.email, a.last_at as number]));
+  const amap = new Map((acts!.results as any[]).map((a) => [a.email, { last_at: a.last_at as number, intent: Number(a.intent_hits ?? 0) }]));
   const people = new Map<string, Person>();
   for (const r of rows!.results as any[]) {
     let p = people.get(r.email);
@@ -80,8 +81,12 @@ export async function loadPeople(env: Env, accountId: string, now = Date.now()):
     p.clicks_30d = e?.clicks ?? 0;
     p.last_open_at = e?.last_open ?? null;
     p.last_click_at = e?.last_click ?? null;
-    p.last_activity_at = Math.max(e?.last_at ?? 0, amap.get(p.email) ?? 0, p.created_at) || null;
-    Object.assign(p, scoreOf(p.opens_30d, p.clicks_30d, e?.last_at ?? null, now));
+    const act = amap.get(p.email);
+    p.last_activity_at = Math.max(e?.last_at ?? 0, act?.last_at ?? 0, p.created_at) || null;
+    const baseScore = scoreOf(p.opens_30d, p.clicks_30d, Math.max(e?.last_at ?? 0, act?.last_at ?? 0) || null, now);
+    const boosted = Math.min(100, baseScore.score + Math.min(30, (act?.intent ?? 0) * 10));
+    p.score = boosted;
+    p.tier = boosted >= 40 ? "hot" : boosted >= 15 ? "warm" : "cold";
     if (!p.subscribed) Object.assign(p, { score: 0, tier: "cold" });
   }
   return [...people.values()];
@@ -256,6 +261,39 @@ people.post("/import", async (c) => {
   for (const [i, r] of b.data.rows.entries()) await upsertPerson(c.env, p.accountId, { ...r, list_id: list }, now + i);
   c.executionCtx.waitUntil(onAudienceJoin(c.env, p.accountId, list, b.data.rows.map((r) => r.email)));
   return c.json({ imported: b.data.rows.length, list_id: list }, 201);
+});
+
+const migrateSchema = z.discriminatedUnion("provider", [
+  z.object({ provider: z.literal("activecampaign"), api_url: z.string().min(10).max(250), api_key: z.string().min(8).max(250), list_id: z.string().max(64).optional(), limit: z.number().int().min(1).max(1000).optional() }),
+  z.object({ provider: z.literal("mailchimp"), api_key: z.string().min(8).max(250), audience_id: z.string().max(64).optional(), list_id: z.string().max(64).optional(), limit: z.number().int().min(1).max(1000).optional() }),
+  z.object({ provider: z.literal("brevo"), api_key: z.string().min(8).max(250), list_id: z.string().max(64).optional(), limit: z.number().int().min(1).max(1000).optional() }),
+]);
+
+/** 1-Click API migration from ActiveCampaign, Mailchimp or Brevo (API key used in memory only, never saved). */
+people.post("/migrate", async (c) => {
+  const p = c.get("principal");
+  const b = migrateSchema.safeParse(await c.req.json().catch(() => null));
+  if (!b.success) throw errors.validation(zodMessage(b.error));
+  if (b.data.list_id) {
+    const a = await c.env.DB.prepare("SELECT id FROM audiences WHERE id = ? AND account_id = ?").bind(b.data.list_id, p.accountId).first();
+    if (!a) throw errors.notFound("List");
+  }
+  const pulled = await fetchCompetitorContacts(b.data);
+  const list = b.data.list_id ?? (await defaultList(c.env, p.accountId));
+  const now = Date.now();
+  for (const [i, row] of pulled.contacts.entries()) {
+    await upsertPerson(c.env, p.accountId, { ...row, list_id: list }, now + i);
+  }
+  if (pulled.contacts.length) {
+    c.executionCtx.waitUntil(onAudienceJoin(c.env, p.accountId, list, pulled.contacts.map((r) => r.email)));
+  }
+  return c.json({
+    object: "migration_result",
+    provider: pulled.provider,
+    imported: pulled.contacts.length,
+    skipped_unsubscribed: pulled.skipped_unsubscribed,
+    list_id: list,
+  }, 201);
 });
 
 people.post("/bulk", async (c) => {

@@ -1,4 +1,5 @@
-// Pre-send check (also used by agents over MCP): content + sender-domain authentication.
+// Pre-send check (also used by agents over MCP and by the public Spam Score Checker tool):
+// content + sender-domain authentication.
 import { preflight } from "@novamail/email";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -30,5 +31,26 @@ tools.post("/preflight", async (c) => {
     }
     r.score = Math.max(0, 100 - r.findings.reduce((s, x) => s + ({ error: 22, warning: 9, tip: 2 } as const)[x.severity], 0));
   }
+  return c.json({ object: "preflight", ...r });
+});
+
+/** Public rate-limited endpoint powering the interactive website Spam & Deliverability Checker lead magnet. */
+export const publicTools = new Hono<AppEnv>();
+
+publicTools.post("/preflight", async (c) => {
+  const ip = c.req.header("cf-connecting-ip") ?? "0.0.0.0";
+  const w = Math.floor(Date.now() / 60_000);
+  const rl = await c.env.DB.prepare("INSERT INTO rate_limits (key_id, window, count) VALUES (?,?,1) ON CONFLICT(key_id, window) DO UPDATE SET count = count + 1 RETURNING count")
+    .bind(`pub_preflight:${ip}`, w)
+    .first<{ count: number }>();
+  if ((rl?.count ?? 0) > 20) throw errors.quota("Too many checks per minute. Try again shortly.");
+  const b = z.object({
+    subject: z.string().max(500).default(""),
+    preheader: z.string().max(300).optional(),
+    html: z.string().max(250_000).default(""),
+    from: z.string().max(254).optional(),
+  }).safeParse(await c.req.json().catch(() => null));
+  if (!b.success) throw errors.validation(zodMessage(b.error));
+  const r = preflight({ subject: b.data.subject, preheader: b.data.preheader, html: b.data.html, from: b.data.from });
   return c.json({ object: "preflight", ...r });
 });

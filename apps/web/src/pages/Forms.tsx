@@ -1,6 +1,6 @@
-import { DEFAULT_FORM, formCss, formHtml, type FormConfig } from "@novamail/email";
+import { DEFAULT_FORM, formCss, formHtml, type CustomFormField, type FormConfig } from "@novamail/email";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Copy, FileText, Monitor, MousePointerClick, PanelBottom, Plus, Smartphone, SquareStack, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, FileText, Monitor, MousePointerClick, PanelBottom, Plus, Smartphone, SquareStack, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { lang, num } from "../i18n";
@@ -8,18 +8,39 @@ import { Button, Card, Empty, ErrorText, Input, PageTitle } from "../ui";
 
 const pt = lang === "pt";
 const L = pt
-  ? { title: "Formulários", lead: "Faça sua lista crescer sozinha: formulário no site, pop-up (tempo, rolagem ou intenção de saída) ou página própria — com confirmação dupla, proteção contra robôs e prova de consentimento.", new: "Novo formulário", views: "visualizações", subs: "inscritos", conv: "conversão", back: "Formulários", save: "Salvar", saved: "Salvo", kind: "Tipo", embed: "No site", popup: "Pop-up", page: "Página", list: "Lista", dbl: "Confirmação dupla (recomendado)", from: "Remetente da confirmação", content: "Conteúdo", ttl: "Título", txt: "Texto", btn: "Botão", ok: "Mensagem de sucesso", legal: "Texto de consentimento", img: "Imagem (URL https)", fields: "Campos", style: "Estilo", trig: "Quando abrir", delay: "Depois de X segundos", scroll: "Ao rolar X% da página", exit: "Intenção de saída", sec: "segundos", pct: "%", freq: "Mostrar de novo após (dias)", pos: "Posição", tags: "Etiquetas ao entrar", redir: "Redirecionar após inscrição (opcional)", code: "Instalar", copy: "Copiar", copied: "Copiado", active: "Ativo", paused: "Pausado", presets: "Comece por um modelo", del: "Excluir", noDomain: "Verifique um domínio para usar a confirmação dupla." }
-  : { title: "Forms", lead: "Grow your list on autopilot: inline form, popup (time, scroll or exit-intent) or hosted page — with double opt-in, bot protection and consent proof.", new: "New form", views: "views", subs: "subscribers", conv: "conversion", back: "Forms", save: "Save", saved: "Saved", kind: "Type", embed: "Inline", popup: "Popup", page: "Page", list: "List", dbl: "Double opt-in (recommended)", from: "Confirmation sender", content: "Content", ttl: "Title", txt: "Text", btn: "Button", ok: "Success message", legal: "Consent text", img: "Image (https URL)", fields: "Fields", style: "Style", trig: "When to open", delay: "After X seconds", scroll: "After scrolling X%", exit: "Exit intent", sec: "seconds", pct: "%", freq: "Show again after (days)", pos: "Position", tags: "Tags on join", redir: "Redirect after signup (optional)", code: "Install", copy: "Copy", copied: "Copied", active: "Active", paused: "Paused", presets: "Start from a template", del: "Delete", noDomain: "Verify a domain to use double opt-in." };
+  ? {
+      title: "Formulários",
+      lead: "Faça sua lista crescer sozinha: formulário no site, pop-up (tempo, rolagem ou intenção de saída) ou página própria — com campos personalizados do CRM, entrega de isca digital, confirmação dupla e prova de consentimento.",
+      new: "Novo formulário", views: "visualizações", subs: "inscritos", conv: "conversão", back: "Formulários", save: "Salvar", saved: "Salvo",
+      kind: "Tipo", embed: "No site", popup: "Pop-up", page: "Página", list: "Lista", dbl: "Confirmação dupla (recomendado)", from: "Remetente da confirmação",
+      content: "Conteúdo", ttl: "Título", txt: "Texto", btn: "Botão", ok: "Mensagem de sucesso", legal: "Texto de consentimento", img: "Imagem (URL https)",
+      fields: "Campos padrão", customFields: "Campos personalizados (salvos no CRM)", addCustom: "Adicionar campo personalizado", cfLabel: "Rótulo (ex.: Cidade, Cargo)", cfKey: "chave_crm", cfOpts: "Opções separadas por vírgula (ex.: E-commerce, SaaS, Agência)", cfReq: "Obrigatório",
+      style: "Estilo", trig: "Quando abrir", delay: "Depois de X segundos", scroll: "Ao rolar X% da página", exit: "Intenção de saída", sec: "segundos", pct: "%", freq: "Mostrar de novo após (dias)", pos: "Posição",
+      tags: "Etiquetas ao entrar", magnet: "Isca digital / download na confirmação (URL https opcional)", redir: "Redirecionar após inscrição (opcional)",
+      code: "Instalar", copy: "Copiar", copied: "Copiado", active: "Ativo", paused: "Pausado", presets: "Comece por um modelo", del: "Excluir", noDomain: "Verifique um domínio para usar a confirmação dupla.",
+    }
+  : {
+      title: "Forms",
+      lead: "Grow your list on autopilot: inline form, popup (time, scroll or exit-intent) or hosted page — with custom CRM fields, lead magnet delivery, double opt-in and consent proof.",
+      new: "New form", views: "views", subs: "subscribers", conv: "conversion", back: "Forms", save: "Save", saved: "Saved",
+      kind: "Type", embed: "Inline", popup: "Popup", page: "Page", list: "List", dbl: "Double opt-in (recommended)", from: "Confirmation sender",
+      content: "Content", ttl: "Title", txt: "Text", btn: "Button", ok: "Success message", legal: "Consent text", img: "Image (https URL)",
+      fields: "Standard fields", customFields: "Custom CRM fields", addCustom: "Add custom field", cfLabel: "Label (e.g. City, Role, Budget)", cfKey: "crm_key", cfOpts: "Comma-separated options (e.g. Shopify, SaaS, Agency)", cfReq: "Required",
+      style: "Style", trig: "When to open", delay: "After X seconds", scroll: "After scrolling X%", exit: "Exit intent", sec: "seconds", pct: "%", freq: "Show again after (days)", pos: "Position",
+      tags: "Tags on join", magnet: "Lead magnet / download URL on signup (optional https)", redir: "Redirect after signup (optional)",
+      code: "Install", copy: "Copy", copied: "Copied", active: "Active", paused: "Paused", presets: "Start from a template", del: "Delete", noDomain: "Verify a domain to use double opt-in.",
+    };
 
 const PRESETS: { id: string; name: string; kind: "embed" | "popup" | "page"; cfg: Partial<FormConfig> }[] = [
   { id: "discount", name: pt ? "Pop-up de desconto" : "Discount popup", kind: "popup", cfg: { title: "Take 10% off your first order", text: "Join the list and we'll send your code right away.", button: "Get my 10% off" } },
   { id: "exit", name: pt ? "Antes de sair" : "Exit intent", kind: "popup", cfg: { title: "Wait — don't miss the next drop", text: "Be first to know about new arrivals and private sales.", button: "Keep me posted", popup: { ...DEFAULT_FORM.popup, trigger: "exit" } } },
   { id: "newsletter", name: pt ? "Newsletter no rodapé" : "Footer newsletter", kind: "embed", cfg: { title: "The weekly letter", text: "One useful email every Friday. Unsubscribe anytime.", button: "Subscribe", fields: ["email"] } },
-  { id: "waitlist", name: pt ? "Lista de espera" : "Waitlist page", kind: "page", cfg: { title: "Join the waitlist", text: "We're opening spots in small batches. Get early access before anyone else.", button: "Join the waitlist", fields: ["email", "first_name"] } },
+  { id: "waitlist", name: pt ? "Isca digital / página" : "Lead magnet page", kind: "page", cfg: { title: "Download the free playbook", text: "Enter your email and role below and get instant access to the PDF.", button: "Send me the playbook", fields: ["email", "first_name", "company"] } },
   { id: "dark", name: pt ? "Barra escura" : "Dark bar", kind: "popup", cfg: { title: "Free shipping on your first order", text: "", button: "Unlock", fields: ["email"], theme: { bg: "#09090b", fg: "#fafafa", accent: "#fafafa", button_fg: "#09090b", radius: 14, font: "system" }, popup: { ...DEFAULT_FORM.popup, trigger: "scroll", scroll: 40, position: "bottom-bar" } } },
 ];
 
 const sel = "h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm dark:border-zinc-800 dark:bg-zinc-900";
+const slugKey = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <label className="block"><span className="mb-1 block text-xs font-medium text-zinc-500">{label}</span>{children}</label>
 );
@@ -61,10 +82,15 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [savedAt, setSavedAt] = useState(0);
   useEffect(() => { if (q.data && !f) setF(q.data); }, [q.data, f]);
-  const save = useMutation({ mutationFn: () => api(`/forms/${id}`, { method: "PATCH", body: { name: f.name, kind: f.kind, audience_id: f.audience_id, double_optin: f.double_optin, status: f.status, config: f.config } }), onSuccess: () => (setSavedAt(Date.now()), qc.invalidateQueries({ queryKey: ["forms"] })) });
+  const save = useMutation({ mutationFn: () => api(`/forms/${id}`, { method: "PATCH", body: { name: f.name, kind: f.kind, audience_id: f.audience_id, double_optin: f.double_optin, status: f.status, config: f.config } }), onSuccess: () => (setSavedAt(Date.now()), qc.invalidateQueries({ queryKey: ["forms"] }), qc.invalidateQueries({ queryKey: ["crm-fields"] })) });
   if (!f) return <p className="text-sm text-zinc-500">…</p>;
   const c: FormConfig = f.config;
+  const customFields: CustomFormField[] = c.custom_fields ?? [];
   const set = (patch: Partial<FormConfig>) => setF({ ...f, config: { ...c, ...patch } });
+  const setCf = (idx: number, patch: Partial<CustomFormField>) => {
+    const next = customFields.map((item, i) => (i === idx ? { ...item, ...patch } : item));
+    set({ custom_fields: next });
+  };
   const verified = (doms.data?.data ?? []).filter((d: any) => d.status === "verified");
   const fromOpts = verified.flatMap((d: any) => [`hello@${d.name}`, `news@${d.name}`]);
   return (
@@ -76,7 +102,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
         <Button className="ml-auto" onClick={() => save.mutate()} disabled={save.isPending}>{Date.now() - savedAt < 2500 ? <><Check size={14} /> {L.saved}</> : L.save}</Button>
       </div>
       <ErrorText error={save.error} />
-      <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[400px_1fr]">
         <div className="space-y-4">
           <Card>
             <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
@@ -99,10 +125,45 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
               <Field label={L.txt}><textarea rows={3} value={c.text} onChange={(e) => set({ text: e.target.value })} className="w-full rounded-lg border border-zinc-200 bg-white p-2 text-sm dark:border-zinc-800 dark:bg-zinc-950" /></Field>
               <div className="grid grid-cols-2 gap-2"><Field label={L.btn}><Input value={c.button} onChange={(e) => set({ button: e.target.value })} /></Field><Field label={L.img}><Input value={c.image ?? ""} onChange={(e) => set({ image: e.target.value })} placeholder="https://…" /></Field></div>
               <Field label={L.fields}>
-                <div className="flex gap-3 text-sm">{(["email", "first_name", "last_name", "phone"] as const).map((k) => (
+                <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-sm">{(["email", "first_name", "last_name", "phone", "company"] as const).map((k) => (
                   <label key={k} className="flex items-center gap-1.5"><input type="checkbox" disabled={k === "email"} checked={c.fields.includes(k)} onChange={(e) => set({ fields: e.target.checked ? [...c.fields, k] : c.fields.filter((x) => x !== k) })} />{k.replace("_", " ")}</label>
                 ))}</div>
               </Field>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-medium text-zinc-500">{L.customFields}</span>
+                  {customFields.length < 8 && (
+                    <button type="button" onClick={() => set({ custom_fields: [...customFields, { key: `field_${customFields.length + 1}`, label: "", type: "text", required: false }] })} className="flex items-center gap-1 text-xs font-medium text-zinc-900 hover:underline dark:text-white">
+                      <Plus size={12} /> {L.addCustom}
+                    </button>
+                  )}
+                </div>
+                {customFields.length > 0 && (
+                  <div className="space-y-2">
+                    {customFields.map((cf, idx) => (
+                      <div key={idx} className="space-y-1.5 rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-800 dark:bg-zinc-950">
+                        <div className="grid grid-cols-[1fr_110px_auto] gap-1.5">
+                          <Input value={cf.label} onChange={(e) => { const lbl = e.target.value; const autoKey = !cf.key || cf.key.startsWith("field_") || cf.key === slugKey(cf.label); setCf(idx, { label: lbl, ...(autoKey ? { key: slugKey(lbl) || `field_${idx + 1}` } : {}) }); }} placeholder={L.cfLabel} />
+                          <select className={sel} value={cf.type ?? "text"} onChange={(e) => setCf(idx, { type: e.target.value as CustomFormField["type"] })}>
+                            <option value="text">Text</option>
+                            <option value="number">Number</option>
+                            <option value="date">Date</option>
+                            <option value="select">Select</option>
+                          </select>
+                          <button type="button" onClick={() => set({ custom_fields: customFields.filter((_, i) => i !== idx) })} className="px-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white"><X size={14} /></button>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <input value={cf.key} onChange={(e) => setCf(idx, { key: slugKey(e.target.value) })} placeholder={L.cfKey} className="h-7 w-40 rounded border border-zinc-200 bg-white px-2 font-mono text-[11px] dark:border-zinc-800 dark:bg-zinc-900" />
+                          <label className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400"><input type="checkbox" checked={!!cf.required} onChange={(e) => setCf(idx, { required: e.target.checked })} /> {L.cfReq}</label>
+                        </div>
+                        {cf.type === "select" && (
+                          <Input value={(cf.options ?? []).join(", ")} onChange={(e) => setCf(idx, { options: e.target.value.split(",").map((o) => o.trim()).filter(Boolean) })} placeholder={L.cfOpts} />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
               <Field label={L.ok}><Input value={c.success} onChange={(e) => set({ success: e.target.value })} /></Field>
               <Field label={L.legal}><Input value={c.consent_text} onChange={(e) => set({ consent_text: e.target.value })} /></Field>
             </div>
@@ -136,6 +197,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
           <Card>
             <div className="space-y-3">
               <Field label={L.tags}><Input value={c.tags.join(", ")} onChange={(e) => set({ tags: e.target.value.split(",").map((t) => t.trim().toLowerCase().replace(/[^a-z0-9_.:-]/g, "-")).filter(Boolean).slice(0, 10) })} placeholder="lead, popup" /></Field>
+              <Field label={L.magnet}><Input value={c.lead_magnet_url ?? ""} onChange={(e) => set({ lead_magnet_url: e.target.value || undefined })} placeholder="https://yourdomain.com/free-guide.pdf" /></Field>
               <Field label={L.redir}><Input value={c.redirect_url ?? ""} onChange={(e) => set({ redirect_url: e.target.value })} placeholder="https://yourshop.com/thanks" /></Field>
             </div>
           </Card>
@@ -205,7 +267,7 @@ export function Forms() {
               <div key={r.id} className="flex cursor-pointer items-center gap-4 py-3" onClick={() => setOpen(r.id)}>
                 <div className="grid size-9 place-items-center rounded-lg bg-zinc-100 dark:bg-zinc-800">{icon(r.kind)}</div>
                 <div className="min-w-0 flex-1"><div className="truncate font-medium">{r.name}</div><div className="text-xs text-zinc-500">{r.status === "active" ? L.active : L.paused} · {r.double_optin ? "double opt-in" : "single opt-in"}</div></div>
-                <div className="hidden text-right text-xs tabular-nums text-zinc-500 sm:block"><b className="text-sm text-zinc-900 dark:text-white">{num(r.confirms)}</b> {L.subs}<br />{r.views ? ((r.confirms / r.views) * 100).toFixed(1) : "0"}% {L.conv}</div>
+                <div className="hidden text-right text-xs tabular-nums text-zinc-500 sm:block"><b className="text-sm text-zinc-900 dark:text-white">{num(r.confirms)}</b> {L.subs}<br />{r.views ? ((r.confirms / f_safe(r.views)) * 100).toFixed(1) : "0"}% {L.conv}</div>
                 <button onClick={(e) => (e.stopPropagation(), confirm(`${L.del} ${r.name}?`) && del.mutate(r.id))} className="p-1 text-zinc-400 hover:text-red-600"><Trash2 size={15} /></button>
               </div>
             ))}
@@ -216,3 +278,5 @@ export function Forms() {
     </>
   );
 }
+
+const f_safe = (n: number) => n || 1;

@@ -27,25 +27,22 @@ const NOVAMAIL_ROWS: [string, string][] = [
 ];
 
 // Everything below is true of NovaMail on every plan; volumes are the only difference between plans.
-const INCLUDED: [string, string][] = [
-  ["Drag-and-drop editor + 30 templates", "US holidays and everyday designs; paste HTML; video → looping GIF"],
-  ["AI email writer", "Full draft from a brief, rewrite/translate blocks, subject ideas"],
-  ["A/B subject tests", "Automatic winner sent to the rest of the list"],
-  ["Smart send time", "Each contact gets the email at the hour they usually open"],
-  ["Resend to non-openers", "One click, new subject, only people who didn't open"],
-  ["Signup forms, popups & landing pages", "Exit-intent, scroll and timed popups; double opt-in; consent records"],
-  ["Visual automations", "Branching funnels with waits, conditions, tags, email and SMS/WhatsApp steps"],
-  ["CRM", "Contact timeline, engagement score, smart segments, custom fields"],
-  ["Sales pipeline", "Deals, stages, tasks, weighted forecast; won deals trigger emails"],
-  ["Shopify & WooCommerce", "Abandoned-cart recovery, products in emails, revenue per campaign"],
-  ["Honest reports", "Click map, providers, devices; bot clicks filtered, Apple privacy opens separated"],
-  ["Pre-send check", "Spam signals, Gmail clipping, broken links, missing alt text, DMARC"],
-  ["SMS & WhatsApp", "Your own Twilio or Meta account — opt-in and STOP handled"],
-  ["Team seats with roles", "Owner, Admin, Editor, Viewer"],
-  ["Zapier, Make, n8n", "Instant triggers for contacts, orders, carts, deals and email events"],
-  ["Email API", "Resend-compatible REST API, signed webhooks"],
-  ["Claude Code & Codex (MCP)", "Let AI agents build funnels with least-privilege keys"],
-  ["Unlimited contacts", "You pay for emails sent, never for the size of your list"],
+export const INCLUDED: [string, string][] = [
+  ["1-click automatic domain DNS", "Auto-configure Cloudflare, GoDaddy, Hostinger, DigitalOcean & Porkbun + WhatsApp webmaster link"],
+  ["Drag-and-drop editor + 30 templates", "Holidays, sales, welcome & cart designs; conditional {{#if tag:vip}} blocks; video → GIF"],
+  ["AI email & funnel builder", "Generate complete multi-step funnels from a prompt, draft emails, rewrite blocks & A/B subjects"],
+  ["A/B subject tests & smart send time", "Automatic winner selection + delivery at each contact's personal open hour"],
+  ["Dynamic segments & tag exclusions", "Segments and excluded tags (e.g. -purchased) evaluated live at the exact moment of send"],
+  ["Signup forms, custom fields & lead magnets", "Inline, popup & hosted pages with custom CRM fields, instant PDF/coupon delivery & consent logs"],
+  ["ActiveCampaign-grade visual funnels", "7 triggers (list, tag, form, order, page visit, deal, API), re-entry, conversion goals, 50/50 split, CRM & webhooks"],
+  ["CRM, site tracking & sales pipeline", "Contact timeline, 0–100 lead scoring, site pixel (/t/site.js), Kanban deals, tasks & forecast"],
+  ["Shopify, Woo, Stripe, Hotmart & Kiwify", "Abandoned cart/Pix/invoice recovery, product blocks & last-click revenue attribution"],
+  ["1-click competitor migration", "Import active contacts, tags & custom fields straight from ActiveCampaign, Mailchimp or Brevo"],
+  ["Honest reports & 0–100 pre-send check", "Security-scanner bot clicks filtered, Apple privacy opens separated, dark-mode & spam preflight"],
+  ["SMS & WhatsApp (zero markup)", "Connect your own Twilio or Meta Cloud API account — pay carrier rates directly"],
+  ["Team seats, Zapier, Make & n8n", "Owner/Admin/Editor/Viewer roles, instant REST hooks & outbound funnel webhooks"],
+  ["Resend-compatible API + Claude/Codex MCP", "POST /emails & /emails/batch, signed Standard Webhooks & least-privilege AI agent keys"],
+  ["Unlimited contacts", "You pay strictly for emails sent — never for the size of your contact list"],
 ];
 
 const WINS: [string, string][] = [
@@ -78,16 +75,18 @@ function costRows(): [string, string, string][] {
   });
 }
 
-function compare(o: { slug: string; name: string; kind: "marketing" | "api"; byContacts?: boolean; what: string; why: [string, string][]; switchHow: string; faq: [string, string][] }): Page {
+export function compare(o: { slug: string; name: string; kind: "marketing" | "api"; byContacts?: boolean; tldr?: string; alternates?: Record<string, string>; what: string; why: [string, string][]; switchHow: string; faq: [string, string][] }): Page {
   const n = esc(o.name);
   return {
     path: `/${o.slug}`,
     type: "compare",
-    priority: 0.8,
-    title: `${o.name} Alternative — All Features, From $12/mo | NovaMail`,
-    description: `Switching from ${o.name}? NovaMail includes automations, CRM, forms, A/B tests, AI and Shopify revenue on every plan, unlimited contacts. Starter $12/mo; Pro $25/mo.`,
-    h1: `The ${o.name} alternative that includes everything`,
-    lead: `${o.what} NovaMail puts campaigns, automations, CRM, a sales pipeline, signup forms, A/B tests, an AI writer and e-commerce revenue tracking on every plan — and you pay for emails sent, not for the size of your list.`,
+    priority: 0.85,
+    title: `${o.name} Alternative — Unlimited Contacts | NovaMail`,
+    description: `Switching from ${o.name}? NovaMail includes visual funnels, CRM, 1-click DNS, AI and store revenue on every plan with unlimited contacts. From $12/mo.`,
+    h1: `The ${o.name} alternative that charges by email, not contacts`,
+    lead: `${o.what} NovaMail puts campaigns, visual branching automations, CRM, sales pipeline, signup forms, A/B tests, AI and store revenue tracking on every plan — from $12/month with unlimited contacts.`,
+    tldr: o.tldr ?? `NovaMail replaces ${o.name} with unlimited contacts on every plan (Starter $12/mo for 10,000 emails, Pro $25/mo for 30,000, Scale $79/mo for 100,000), 1-click domain DNS setup, visual funnels with goals and re-entry, built-in CRM, and a Resend-compatible transactional API.`,
+    alternates: o.alternates,
     extraCss: EXPLAIN_CSS,
     body: `${howItWorks()}${o.byContacts ? costChart(o.name) : ""}<section><h2>Why businesses switch from ${n} to NovaMail</h2><div class="grid">${[...o.why, ...WINS.filter((w) => !(o.why.some(([h]) => /contacts/i.test(h)) && /contacts/i.test(w[0])))].slice(0, 9).map(([h, p]) => `<div class="card"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join("")}</div></section>
 <section><h2>Everything included — on every plan</h2><p>Plans only differ in how many emails you send. Every feature below is on Starter, Pro and Scale.</p>
@@ -249,7 +248,11 @@ export const PAGES2: Page[] = [
     lead: "Short, practical guides for business owners and developers.",
     priority: 0.6,
     body: `<section><div class="grid">${[
+      ["/guides/connect-domain-email-marketing", "1-click domain setup for beginners", "Connect Cloudflare, GoDaddy, Hostinger, DigitalOcean or Porkbun without breaking your inbox."],
+      ["/guides/why-emails-go-to-spam", "Why emails go to spam (and how to fix it)", "The 9 technical and content signals Gmail, Outlook and Yahoo evaluate in 2026."],
       ["/guides/spf-dkim-dmarc", "SPF, DKIM and DMARC setup", "The three DNS records every sender needs, explained simply."],
+      ["/guides/casl-gdpr-pecr-can-spam-compliance", "US, Canada, UK, Australia & Brazil email laws", "CAN-SPAM, CASL, UK GDPR/PECR, Spam Act 2003 and LGPD side by side."],
+      ["/guides/pay-per-email-vs-pay-per-contact", "Pay-per-email vs pay-per-contact pricing", "Real math across 2,500 to 100,000 subscribers."],
       ["/guides/gmail-yahoo-bulk-sender-requirements", "Gmail & Yahoo bulk sender rules", "What changed in 2024 and what you must do in 2026."],
       ["/guides/one-click-unsubscribe", "One-click unsubscribe (RFC 8058)", "The two headers that keep marketing email out of spam."],
       ["/guides/send-email-nodejs", "Send email with Node.js", "From zero to a delivered email in five minutes."],
@@ -335,9 +338,9 @@ export const PAGES2: Page[] = [
     title: "Terms of Service | NovaMail",
     description: "NovaMail Terms of Service: accounts, plans and billing, limits and suspension, availability, liability and termination.",
     h1: "Terms of Service",
-    lead: "The rules for using NovaMail. Updated 26 November 2026.",
+    lead: "The rules for using NovaMail. Updated 3 December 2026.",
     priority: 0.3,
-    body: `<section class="prose"><h3>1. Service</h3><p>NovaMail provides email campaigns, contact lists, an email API, domain verification and delivery reporting. By creating an account you accept these Terms and the Acceptable Use Policy.</p><h3>2. Account</h3><p>You are responsible for your API keys and everything sent with them.</p><h3>3. Plans and billing</h3><p>There is no free plan. Creating an account costs nothing, and sending requires a paid plan. Plans are billed monthly or yearly through Stripe, renew automatically and can be cancelled anytime; paid access lasts until the end of the paid period. No prorated refunds unless required by law.</p><h3>4. Limits and suspension</h3><p>Accounts above a 5% bounce rate or 0.3% spam-complaint rate are suspended automatically to protect every customer's deliverability. We may suspend accounts that violate the Acceptable Use Policy.</p><h3>5. Availability</h3><p>The service is provided "as is". Final delivery depends on receiving providers we do not control.</p><h3>6. Liability</h3><p>Our total liability is limited to the amount you paid in the 3 months before the event.</p><h3>7. Governing law</h3><p>These Terms are governed by the laws of Brazil.</p></section>`,
+    body: `<section class="prose"><h3>1. Service</h3><p>NovaMail provides email campaigns, visual automations, CRM, contact lists, an email API, domain verification and delivery reporting. By creating an account you accept these Terms and the Acceptable Use Policy.</p><h3>2. Account</h3><p>You are responsible for your API keys and everything sent with them. Before subscribing, you may send up to 5 preview test messages per day exclusively to your own verified account email address.</p><h3>3. Plans, billing and 14-day money-back guarantee</h3><p>There is no free bulk-sending plan. Creating an account costs nothing, and sending to external contacts requires a paid plan. Plans are billed monthly or yearly through Stripe, renew automatically and can be cancelled anytime; paid access lasts until the end of the paid period. First-time subscribers may request a 100% refund within 14 calendar days of their initial payment by emailing novamail@nexaclouds.online, provided the account has sent fewer than 1,000 emails and has not violated the Acceptable Use Policy.</p><h3>4. Limits and suspension</h3><p>Accounts above a 5% bounce rate or 0.3% spam-complaint rate are suspended automatically to protect every customer's deliverability. We may suspend accounts that violate the Acceptable Use Policy.</p><h3>5. Availability</h3><p>The service is provided "as is". Final delivery depends on receiving providers we do not control.</p><h3>6. Liability</h3><p>Our total liability is limited to the amount you paid in the 3 months before the event.</p><h3>7. Governing law</h3><p>These Terms are governed by the laws of Brazil.</p></section>`,
   },
   {
     path: "/aup",

@@ -516,14 +516,20 @@ describe("public site (SEO/GEO)", () => {
   });
 
   it("never advertises a free plan, old prices, SMTP or dedicated IPs (paid-only, delivered by SES)", async () => {
-    const { PAGES } = await import("../src/site/pages");
-    const { PAGES2 } = await import("../src/site/pages2");
+    const { ALL } = await import("../src/site");
+    const { FOOTER_EN, FOOTER_PT } = await import("../src/site/layout");
     const bad = /start free|comece grátis|começar grátis|free forever|grátis para sempre|no credit card|sem cartão|free plan includes|3,000 emails|3\.000 e-mails|\$15\/|\$60\/|US\$15|US\$60|50,000 emails\/month|port 587|SMTP relay|(?<![\w-])smtp\.|postal\.novamail|dedicated IP|IP dedicado|2 months free|2 meses grátis|TLS 1\.3/i;
-    for (const page of [...PAGES, ...PAGES2]) {
+    for (const page of ALL) {
       const r = await get(page.path);
       expect(r.status, page.path).toBe(200);
+      expect(r.text, `title length on ${page.path}`).toMatch(/<title>[^<]{10,70}<\/title>/);
+      expect(r.text.match(/<h1[\s>]/g)?.length, `single h1 on ${page.path}`).toBe(1);
       const hit = r.text.replace(/<script[\s\S]*?<\/script>/g, "").match(bad);
       expect(hit?.[0], page.path).toBeUndefined();
+    }
+    const footerHrefs = [...FOOTER_EN, ...FOOTER_PT].flatMap(([, links]) => links.map(([h]) => h)).filter((h) => h.startsWith("/") && h !== "/login");
+    for (const href of new Set(footerHrefs)) {
+      expect((await get(href)).status, `footer link ${href}`).toBe(200);
     }
     for (const t of ["/llms.txt", "/llms-full.txt"]) expect((await get(t)).text.match(bad)?.[0], t).toBeUndefined();
     const old = await get("/smtp-relay");
@@ -1470,5 +1476,249 @@ describe("SMS and WhatsApp (customer's own Twilio / Meta)", () => {
     // Meta webhook verification handshake.
     const hs = await rawReq(`/hooks/messaging/${wa.body.id}?hub.mode=subscribe&hub.verify_token=${wa.body.verify_token}&hub.challenge=42`);
     expect(hs.text).toBe("42");
+  });
+});
+
+describe("ActiveCampaign parity, 1-click DNS, stores & migration", () => {
+  it("cleans domain URLs, exports BIND zones, shares 7-day setup links, auto-configures Cloudflare DNS and allows 5 free self-previews/day", async () => {
+    const { cleanDomainInput, toBindZoneFile } = await import("../src/lib/dns-autoconfig");
+    expect(cleanDomainInput("https://www.MyShop.com.br/checkout")).toEqual({
+      cleaned: "myshop.com.br",
+      root: "myshop.com.br",
+      recommended: "mail.myshop.com.br",
+      is_root: true,
+    });
+    expect(cleanDomainInput("hello@mail.northstar.ca").is_root).toBe(false);
+
+    const freeAcc = await newAccount("free");
+    const tf = (path: string, init: any = {}) => call(path, { token: freeAcc.api_key, ...init });
+    const dom = await tf("/domains", { method: "POST", json: { name: "https://www.acmetest.com/shop", use_recommended: true } });
+    expect(dom.status).toBe(201);
+    expect(dom.body.name).toBe("mail.acmetest.com");
+
+    const bind = await rawReq(`/domains/${dom.body.id}/zonefile`, { headers: { authorization: `Bearer ${freeAcc.api_key}` } });
+    expect(bind.status).toBe(200);
+    expect(bind.text).toContain("IN\tTXT");
+    expect(toBindZoneFile("mail.acmetest.com", [{ record: "dmarc", type: "TXT", name: "_dmarc.mail.acmetest.com", value: "v=DMARC1; p=none;", required: true }])).toContain("_dmarc.mail\t300\tIN\tTXT");
+
+    const share = await tf(`/domains/${dom.body.id}/share`, { method: "POST" });
+    expect(share.status).toBe(200);
+    const sharePath = new URL(share.body.url).pathname;
+    const pubPage = await rawReq(sharePath);
+    expect(pubPage.status).toBe(200);
+    expect(pubPage.text).toContain("mail.acmetest.com");
+
+    // 1-Click Cloudflare auto-DNS (credentials in memory only).
+    const cfCreated: any[] = [];
+    const base = (globalThis.fetch as any).getMockImplementation();
+    (globalThis.fetch as any).mockImplementation(async (input: any, init?: any) => {
+      const url = String(input?.url ?? input);
+      if (url.startsWith("https://api.cloudflare.com/client/v4/zones?")) {
+        return new Response(JSON.stringify({ success: true, result: [{ id: "zone_123", name: "acmetest.com" }] }), { headers: { "content-type": "application/json" } });
+      }
+      if (url.startsWith("https://api.cloudflare.com/client/v4/zones/zone_123/dns_records?")) {
+        return new Response(JSON.stringify({ success: true, result: [] }), { headers: { "content-type": "application/json" } });
+      }
+      if (url === "https://api.cloudflare.com/client/v4/zones/zone_123/dns_records" && init?.method === "POST") {
+        cfCreated.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ success: true, result: { id: `rec_${cfCreated.length}` } }), { headers: { "content-type": "application/json" } });
+      }
+      return base(input, init);
+    });
+    postal.domainVerified = true;
+    const auto = await tf(`/domains/${dom.body.id}/autoconfig`, { method: "POST", json: { provider: "cloudflare", api_token: "cf_secret_token_123456" } });
+    expect(auto.status).toBe(200);
+    expect(cfCreated.length).toBeGreaterThanOrEqual(4);
+    expect(auto.body.results.length).toBeGreaterThanOrEqual(4);
+    expect(auto.body.status).toBe("verified");
+
+    // Pre-subscription self-preview: 5 allowed/day to owner's own inbox, 6th blocked.
+    const sys = await verifiedAccount(postal, "pro");
+    Object.assign(testEnv, { SYSTEM_ACCOUNT_ID: sys.id, SYSTEM_FROM: "NovaMail <no-reply@example.com>" });
+    const tpl = await tf("/templates", { method: "POST", json: { name: "Preview Tpl", subject: "Hello {{first_name}}", html: "<p>Welcome {{first_name}}</p>" } });
+    expect(tpl.status).toBe(201);
+    for (let i = 0; i < 5; i++) {
+      const prev = await tf(`/templates/${tpl.body.id}/test`, { method: "POST", json: {} });
+      expect(prev.status).toBe(200);
+      expect(prev.body.mode).toBe("preview");
+    }
+    const sixth = await tf(`/templates/${tpl.body.id}/test`, { method: "POST", json: {} });
+    expect(sixth.status).toBe(429);
+  });
+
+  it("runs ActiveCampaign-grade funnels: re-entry, goal exit, business hours, 50/50 split, CRM deal/task & SSRF-safe webhooks", async () => {
+    const { alignBusinessHours, processFunnels } = await import("../src/routes/funnels");
+    // Saturday 14:00 UTC -> shifts to Monday 09:00 UTC.
+    const sat = Date.UTC(2026, 11, 5, 14, 0);
+    const aligned = new Date(alignBusinessHours(sat));
+    expect(aligned.getUTCDay()).toBe(1);
+    expect(aligned.getUTCHours()).toBe(9);
+
+    const acc = await verifiedAccount(postal, "pro");
+    const t = (path: string, init: any = {}) => call(path, { token: acc.api_key, ...init });
+    await t("/people", { method: "POST", json: { email: "buyer@shop.com", first_name: "Bea" } });
+
+    const tpl = await t("/templates", { method: "POST", json: { name: "Cart", subject: "Forgot items", html: "<p>Come back</p>" } });
+    const hookCalls: any[] = [];
+    const base = (globalThis.fetch as any).getMockImplementation();
+    (globalThis.fetch as any).mockImplementation(async (input: any, init?: any) => {
+      const url = String(input?.url ?? input);
+      if (url === "https://crm-hook.example.org/lead") {
+        hookCalls.push(JSON.parse(String(init?.body)));
+        return new Response("ok", { status: 200 });
+      }
+      return base(input, init);
+    });
+
+    // Rejects localhost / private IP webhook URLs on validation/execution.
+    const fn = await t("/funnels", {
+      method: "POST",
+      json: {
+        name: "AC Parity Cart",
+        from: "sales@example.com",
+        graph: {
+          version: 1,
+          allow_reentry: true,
+          exit_tag: "purchased",
+          nodes: [
+            { id: "tr", type: "trigger", x: 0, y: 0, data: { kind: "tag", tag: "cart-abandoned" } },
+            { id: "sp", type: "split", x: 0, y: 100, data: { percent_a: 50 } },
+            { id: "cr", type: "crm", x: 0, y: 200, data: { action: "create_deal", title: "Cart · {{first_name}}", value_cents: 15000 } },
+            { id: "wh", type: "webhook", x: 0, y: 300, data: { url: "https://crm-hook.example.org/lead" } },
+            { id: "wt", type: "wait", x: 0, y: 400, data: { minutes: 120, business_hours_only: false } },
+            { id: "em", type: "email", x: 0, y: 500, data: { template_id: tpl.body.id } },
+          ],
+          edges: [
+            { id: "e1", from: "tr", handle: "next", to: "sp" },
+            { id: "e2a", from: "sp", handle: "yes", to: "cr" },
+            { id: "e2b", from: "sp", handle: "no", to: "cr" },
+            { id: "e3", from: "cr", handle: "next", to: "wh" },
+            { id: "e4", from: "wh", handle: "next", to: "wt" },
+            { id: "e5", from: "wt", handle: "next", to: "em" },
+          ],
+        },
+      },
+    });
+    expect(fn.status).toBe(201);
+    expect((await t(`/funnels/${fn.body.id}/activate`, { method: "POST" })).status).toBe(200);
+
+    // 1st entry -> runs split -> creates CRM deal -> fires HTTPS webhook -> waits at `wt`.
+    await t("/contacts/tags", { method: "POST", json: { email: "buyer@shop.com", add: ["cart-abandoned"] } });
+    await processFunnels(testEnv as any, Date.now() + 1000);
+    expect(hookCalls).toHaveLength(1);
+    expect(hookCalls[0].email).toBe("buyer@shop.com");
+    const deals = await t("/deals");
+    expect(deals.body.deals.some((d: any) => d.title === "Cart · Bea")).toBe(true);
+
+    // Goal tag `purchased` arrives BEFORE the 2h wait expires -> immediately exits funnel, never sends reminder email!
+    const sentBefore = postal.sent.length;
+    await t("/contacts/tags", { method: "POST", json: { email: "buyer@shop.com", add: ["purchased"], remove: ["cart-abandoned"] } });
+    await processFunnels(testEnv as any, Date.now() + 4 * 3600_000);
+    expect(postal.sent.length).toBe(sentBefore);
+
+    // Re-entry: customer abandons a 2nd cart later (after `purchased` removed) -> enters funnel a 2nd time!
+    await t("/contacts/tags", { method: "POST", json: { email: "buyer@shop.com", remove: ["purchased"] } });
+    await t("/contacts/tags", { method: "POST", json: { email: "buyer@shop.com", add: ["cart-abandoned"] } });
+    await processFunnels(testEnv as any, Date.now() + 5 * 3600_000);
+    expect(hookCalls).toHaveLength(2);
+  });
+
+  it("evaluates dynamic segments & exclude_tags at exact send time, renders {{#if}} conditionals, tracks site pixel, handles Hotmart/Kiwify & migrates ActiveCampaign", async () => {
+    const { processBroadcasts } = await import("../src/routes/marketing");
+    const acc = await verifiedAccount(postal, "pro");
+    const t = (path: string, init: any = {}) => call(path, { token: acc.api_key, ...init });
+
+    // Custom CRM field + segment (`tag has vip`).
+    await t("/crm/fields", { method: "POST", json: { label: "City" } });
+    const seg = await t("/segments", { method: "POST", json: { name: "VIPs", rules: { match: "all", rules: [{ field: "tag", op: "has", value: "vip" }] } } });
+    expect(seg.status).toBe(201);
+
+    // Create broadcast targeting ONLY dynamic `segment_id` + `exclude_tags: ["purchased"]` + conditional content.
+    const bc = await t("/broadcasts", {
+      method: "POST",
+      json: {
+        segment_id: seg.body.id,
+        exclude_tags: ["purchased"],
+        from: "news@example.com",
+        subject: "Drop for {{city}}",
+        html: "<p>{{#if tag:vip}}VIP {{city}}{{else}}Regular{{/if}}</p>",
+      },
+    });
+    expect(bc.status).toBe(201);
+
+    // Add contacts AFTER broadcast creation to prove live send-time evaluation!
+    await t("/people", { method: "POST", json: { email: "vip1@x.com", first_name: "Val", tags: ["vip"], fields: { city: "Toronto" } } });
+    await t("/people", { method: "POST", json: { email: "vip-bought@x.com", first_name: "Bob", tags: ["vip", "purchased"], fields: { city: "London" } } });
+
+    const n0 = postal.sent.length;
+    await t(`/broadcasts/${bc.body.id}/send`, { method: "POST", json: {} });
+    await processBroadcasts(testEnv as any, Date.now() + 1000);
+    const dispatched = postal.sent.slice(n0);
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0].to).toEqual(["vip1@x.com"]);
+    expect(dispatched[0].subject).toBe("Drop for Toronto");
+    expect(dispatched[0].html_body).toContain("VIP Toronto");
+
+    // Public spam score checker endpoint + Site tracking pixel.
+    const pf = await call("/public/tools/preflight", { method: "POST", json: { from: "hello@mail.brand.com", subject: "Clean update", html: "<p>Hello world with enough text to pass ratio checks cleanly. <a href='{{unsubscribe_url}}'>Unsubscribe</a></p>" } });
+    expect(pf.status).toBe(200);
+    expect(pf.body.score).toBeGreaterThanOrEqual(85);
+
+    const js = await rawReq("/t/site.js");
+    expect(js.status).toBe(200);
+    expect(js.text).toContain("novamail");
+    const pv = await rawReq("/t/site", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account_id: acc.id, email: "vip1@x.com", event: "page_visit", url: "https://shop.com/pricing" }) });
+    expect(pv.status).toBe(204);
+    const person = await t("/people/vip1%40x.com");
+    expect(person.body.timeline.some((x: any) => x.kind === "page_visit")).toBe(true);
+
+    // Hotmart signed webhook: WAITING_PAYMENT tags `pix-pending`, PURCHASE_APPROVED records BRL order & clears `pix-pending`.
+    const st = await t("/stores", { method: "POST", json: { platform: "hotmart", name: "Curso BR", signing_secret: "hottok_secret_12345" } });
+    expect(st.status).toBe(201);
+    const hookPath = `/hooks/store/${st.body.id}`;
+    await rawReq(hookPath, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-hotmart-hottok": "hottok_secret_12345" },
+      body: JSON.stringify({ event: "PURCHASE_OUT_OF_SHOPPING_CART", data: { product: { id: 99, name: "Mentoria IA" }, buyer: { email: "vip1@x.com", name: "Val Silva" }, purchase: { transaction: "HP1", price: { value: 497, currency_value: "BRL" } } } }),
+    });
+    const pay = await rawReq(hookPath, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-hotmart-hottok": "hottok_secret_12345" },
+      body: JSON.stringify({ event: "PURCHASE_APPROVED", data: { product: { id: 99, name: "Mentoria IA" }, buyer: { email: "vip1@x.com", name: "Val Silva" }, purchase: { transaction: "HP1", full_price: { value: 497, currency_value: "BRL" } } } }),
+    });
+    expect(pay.status).toBe(200);
+    expect((await t("/stores")).body.data.find((s: any) => s.id === st.body.id).orders).toBe(1);
+
+    // 1-Click ActiveCampaign migration (skips status !== "1" unsubscribed contacts).
+    const base = (globalThis.fetch as any).getMockImplementation();
+    (globalThis.fetch as any).mockImplementation(async (input: any, init?: any) => {
+      const url = String(input?.url ?? input);
+      if (url.startsWith("https://acme.api-us1.com/api/3/tags")) {
+        return new Response(JSON.stringify({ tags: [{ id: "10", tag: "ac-vip" }] }), { headers: { "content-type": "application/json" } });
+      }
+      if (url.startsWith("https://acme.api-us1.com/api/3/fields")) {
+        return new Response(JSON.stringify({ fields: [{ id: "5", title: "Role" }] }), { headers: { "content-type": "application/json" } });
+      }
+      if (url.startsWith("https://acme.api-us1.com/api/3/contacts")) {
+        return new Response(
+          JSON.stringify({
+            contacts: [
+              { id: "1", email: "migrated@ac.com", firstName: "Mia", lastName: "Chen", phone: "+14165550199", orgname: "North", status: "1", contactTags: ["10"], fieldValues: [{ field: "5", value: "Founder" }] },
+              { id: "2", email: "unsub@ac.com", firstName: "No", status: "2" },
+            ],
+            contactTags: [{ contact: "1", tag: "10" }],
+            fieldValues: [{ contact: "1", field: "5", value: "Founder" }],
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
+      }
+      return base(input, init);
+    });
+    const mig = await t("/people/migrate", { method: "POST", json: { provider: "activecampaign", api_url: "https://acme.api-us1.com", api_key: "ac_key_123456789" } });
+    expect(mig.status).toBe(201);
+    expect(mig.body).toMatchObject({ imported: 1, skipped_unsubscribed: 1 });
+    const mia = await t("/people/migrated%40ac.com");
+    expect(mia.body.tags).toContain("ac-vip");
+    expect(mia.body.fields.role).toBe("Founder");
   });
 });

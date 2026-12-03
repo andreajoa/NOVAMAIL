@@ -9,8 +9,20 @@ import { Preflight } from "../Preflight";
 
 const pt = lang === "pt";
 const L = pt
-  ? { title: "Campanhas", new: "Nova campanha", audience: "Lista", from: "Remetente", subject: "Assunto", html: "Conteúdo HTML — use {{first_name}} e {{unsubscribe_url}}", save: "Salvar rascunho", send: "Enviar agora", schedule: "Agendar", cancel: "Cancelar", sent: "enviados", skipped: "pulados", hint: "Descadastro em 1 clique (exigido por Gmail e Yahoo) e central de preferências são adicionados automaticamente.", confirm: "Enviar agora para toda a lista?", ab: "Teste A/B de assunto", abHint: "Uma parte da lista recebe cada assunto; depois do tempo de teste o vencedor vai para o resto, sozinho.", variant: "Assunto", addVar: "Adicionar variação", testPct: "Tamanho do teste", metric: "Vencedor por", opens: "aberturas", clicks: "cliques", wait: "Esperar", hours: "horas", when: "Quando enviar", now: "Agora", later: "Agendar para", smart: "Melhor horário de cada contato (nas próximas 24 h)", resend: "Reenviar para quem não abriu", resendQ: "Novo assunto para quem não abriu:", report: "Relatório", winner: "vencedor", testing: "testando" }
-  : { title: "Campaigns", new: "New campaign", audience: "List", from: "From", subject: "Subject", html: "HTML content — use {{first_name}} and {{unsubscribe_url}}", save: "Save draft", send: "Send now", schedule: "Schedule", cancel: "Cancel", sent: "sent", skipped: "skipped", hint: "One-click unsubscribe (required by Gmail and Yahoo) and a preference center are added automatically.", confirm: "Send now to the whole list?", ab: "A/B test the subject", abHint: "Part of the list gets each subject; after the test window the winner goes to everyone else, automatically.", variant: "Subject", addVar: "Add variation", testPct: "Test size", metric: "Winner by", opens: "opens", clicks: "clicks", wait: "Wait", hours: "hours", when: "When to send", now: "Now", later: "Schedule for", smart: "Each contact's best time (within 24 h)", resend: "Resend to non-openers", resendQ: "New subject for people who didn't open:", report: "Report", winner: "winner", testing: "testing" };
+  ? {
+      title: "Campanhas", new: "Nova campanha", audience: "Lista", segment: "Segmento dinâmico (avaliado na hora do envio)", excludeTags: "Excluir etiquetas na hora do envio (ex.: purchased, vip)", from: "Remetente", subject: "Assunto",
+      html: "Conteúdo HTML — use {{first_name}}, {{company}}, {{city}}, {{#if tag:vip}}...{{else}}...{{/if}} e {{unsubscribe_url}}",
+      save: "Salvar rascunho", send: "Enviar agora", schedule: "Agendar", cancel: "Cancelar", sent: "enviados", skipped: "pulados",
+      hint: "Descadastro em 1 clique (RFC 8058) incluso. Segmentos dinâmicos e exclusão de etiquetas são calculados no minuto exato do disparo.",
+      confirm: "Enviar agora?", ab: "Teste A/B de assunto", abHint: "Uma parte da lista recebe cada assunto; depois do tempo de teste o vencedor vai para o resto, sozinho.", variant: "Assunto", addVar: "Adicionar variação", testPct: "Tamanho do teste", metric: "Vencedor por", opens: "aberturas", clicks: "cliques", wait: "Esperar", hours: "horas", when: "Quando enviar", now: "Agora", later: "Agendar para", smart: "Melhor horário de cada contato (nas próximas 24 h)", resend: "Reenviar para quem não abriu", resendQ: "Novo assunto para quem não abriu:", report: "Relatório", winner: "vencedor", testing: "testando",
+    }
+  : {
+      title: "Campaigns", new: "New campaign", audience: "List", segment: "Dynamic segment (evaluated live at send time)", excludeTags: "Exclude tags at send time (e.g. purchased, churned)", from: "From", subject: "Subject",
+      html: "HTML content — use {{first_name}}, {{company}}, {{city}}, {{#if tag:vip}}...{{else}}...{{/if}} and {{unsubscribe_url}}",
+      save: "Save draft", send: "Send now", schedule: "Schedule", cancel: "Cancel", sent: "sent", skipped: "skipped",
+      hint: "One-click unsubscribe (RFC 8058) added automatically. Dynamic segments and excluded tags are evaluated live at the exact moment of send.",
+      confirm: "Send now?", ab: "A/B test the subject", abHint: "Part of the list gets each subject; after the test window the winner goes to everyone else, automatically.", variant: "Subject", addVar: "Add variation", testPct: "Test size", metric: "Winner by", opens: "opens", clicks: "clicks", wait: "Wait", hours: "hours", when: "When to send", now: "Now", later: "Schedule for", smart: "Each contact's best time (within 24 h)", resend: "Resend to non-openers", resendQ: "New subject for people who didn't open:", report: "Report", winner: "winner", testing: "testing",
+    };
 
 const sel = "h-9 rounded-lg border border-zinc-200 bg-white px-2 text-sm dark:border-zinc-800 dark:bg-zinc-900";
 
@@ -38,10 +50,20 @@ function AbResults({ id }: { id: string }) {
 export function Broadcasts() {
   const qc = useQueryClient();
   const auds = useQuery({ queryKey: ["audiences"], queryFn: () => api("/audiences") });
+  const segs = useQuery({ queryKey: ["segments"], queryFn: () => api("/segments") });
   const doms = useQuery({ queryKey: ["domains"], queryFn: () => api("/domains") });
   const q = useQuery({ queryKey: ["broadcasts"], queryFn: () => api("/broadcasts"), refetchInterval: 10_000 });
   const tpls = useQuery({ queryKey: ["templates"], queryFn: () => api("/templates") });
-  const [f, setF] = useState({ audience_id: new URLSearchParams(location.search).get("audience") ?? "", from: "", subject: "", html: "", template_id: "" });
+  const qs = new URLSearchParams(location.search);
+  const [f, setF] = useState({
+    audience_id: qs.get("audience") ?? "",
+    segment_id: qs.get("segment") ?? "",
+    exclude_tags: "",
+    from: "",
+    subject: "",
+    html: "",
+    template_id: "",
+  });
   const [ab, setAb] = useState<{ on: boolean; subjects: string[]; test_percent: number; metric: "opens" | "clicks"; wait_hours: number }>({ on: false, subjects: [""], test_percent: 20, metric: "opens", wait_hours: 4 });
   const [when, setWhen] = useState<{ mode: "now" | "later"; at: string; smart: boolean }>({ mode: "now", at: "", smart: false });
   const invalidate = () => qc.invalidateQueries({ queryKey: ["broadcasts"] });
@@ -57,28 +79,50 @@ export function Broadcasts() {
   });
   const create = useMutation({
     mutationFn: async (go: boolean) => {
-      const b = await api("/broadcasts", { body: { audience_id: f.audience_id, from: f.from, ...(f.subject ? { subject: f.subject } : {}), ...(f.template_id ? { template_id: f.template_id } : { html: f.html }), ...(ab.on && ab.subjects.some(Boolean) ? { ab: { ...ab, subjects: ab.subjects.filter(Boolean) } } : {}) } });
+      const exTags = f.exclude_tags.split(",").map((t) => t.trim().toLowerCase().replace(/[^a-z0-9_.:-]/g, "-")).filter(Boolean);
+      const b = await api("/broadcasts", {
+        body: {
+          ...(f.audience_id ? { audience_id: f.audience_id } : {}),
+          ...(f.segment_id ? { segment_id: f.segment_id } : {}),
+          ...(exTags.length ? { exclude_tags: exTags } : {}),
+          from: f.from,
+          ...(f.subject ? { subject: f.subject } : {}),
+          ...(f.template_id ? { template_id: f.template_id } : { html: f.html }),
+          ...(ab.on && ab.subjects.some(Boolean) ? { ab: { ...ab, subjects: ab.subjects.filter(Boolean) } } : {}),
+        },
+      });
       if (go) await api(`/broadcasts/${b.id}/send`, { body: { ...(when.mode === "later" && when.at ? { send_at: new Date(when.at).getTime() } : {}), smart_time: when.smart } });
       return b;
     },
     onSuccess: () => (setF({ ...f, subject: "", html: "", template_id: "" }), setAb({ ...ab, on: false, subjects: [""] }), invalidate()),
   });
   const act = useMutation({ mutationFn: ({ id, a, body }: { id: string; a: string; body?: unknown }) => api(`/broadcasts/${id}/${a}`, { method: "POST", body: body ?? {} }), onSuccess: invalidate });
-  const audList: any[] = auds.data?.data ?? [];
+  const audList: any[] = (auds.data?.data ?? []).filter((a: any) => !String(a.name).startsWith("Segment · "));
+  const segList: any[] = segs.data?.data ?? [];
   const rows: any[] = q.data?.data ?? [];
   const fromOpts = (doms.data?.data ?? []).filter((d: any) => d.status === "verified").flatMap((d: any) => [`hello@${d.name}`, `news@${d.name}`]);
-  const audName = (id: string) => audList.find((a) => a.id === id)?.name ?? id;
+  const targetLabel = (b: any) => {
+    if (b.segment_id) return segList.find((s) => s.id === b.segment_id)?.name ?? (auds.data?.data ?? []).find((a: any) => a.id === b.audience_id)?.name ?? b.segment_id;
+    return (auds.data?.data ?? []).find((a: any) => a.id === b.audience_id)?.name ?? b.audience_id;
+  };
   return (
     <>
       <PageTitle>{L.title}</PageTitle>
       <Card title={L.new} className="mb-6">
         <form className="space-y-3" onSubmit={(e) => (e.preventDefault(), (when.mode === "now" ? confirm(L.confirm) : true) && create.mutate(true))}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <select required value={f.audience_id} onChange={(e) => setF({ ...f, audience_id: e.target.value })} className={sel}>
-              <option value="">{L.audience}…</option>
+            <select required={!f.segment_id} value={f.audience_id} onChange={(e) => setF({ ...f, audience_id: e.target.value })} className={sel}>
+              <option value="">{L.audience} ({pt ? "ou escolha segmento ao lado" : "or pick a segment"})…</option>
               {audList.map((a) => <option key={a.id} value={a.id}>{a.name} ({num(a.contacts)})</option>)}
             </select>
+            <select value={f.segment_id} onChange={(e) => setF({ ...f, segment_id: e.target.value })} className={sel}>
+              <option value="">{L.segment}…</option>
+              {segList.map((s) => <option key={s.id} value={s.id}>⚡ {s.name} ({num(s.count)})</option>)}
+            </select>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
             <Input required list="from-opts" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} placeholder={`${L.from} — Your Brand <hello@yourdomain.com>`} />
+            <Input value={f.exclude_tags} onChange={(e) => setF({ ...f, exclude_tags: e.target.value })} placeholder={L.excludeTags} />
             <datalist id="from-opts">{fromOpts.map((o: string) => <option key={o} value={o} />)}</datalist>
           </div>
           <select value={f.template_id} onChange={(e) => setF({ ...f, template_id: e.target.value })} className={`${sel} w-full`}>
@@ -147,7 +191,13 @@ export function Broadcasts() {
               <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2"><span className="truncate font-medium">{b.subject}</span>{b.ab && <FlaskConical size={14} />}{b.resend_of && <Repeat size={14} />}</div>
-                  <div className="mt-0.5 text-xs text-zinc-500">{audName(b.audience_id)} · {b.status === "scheduled" && b.send_at ? `${L.schedule.toLowerCase()} ${date(b.send_at)}` : date(b.created_at)}{b.smart_time ? " · ✦ best time" : ""}</div>
+                  <div className="mt-0.5 text-xs text-zinc-500">
+                    {targetLabel(b)}
+                    {b.exclude_tags?.length ? ` · -${b.exclude_tags.join(",")}` : ""}
+                    {" · "}
+                    {b.status === "scheduled" && b.send_at ? `${L.schedule.toLowerCase()} ${date(b.send_at)}` : date(b.created_at)}
+                    {b.smart_time ? " · ✦ best time" : ""}
+                  </div>
                   {b.status_reason && <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">{b.status_reason}</div>}
                 </div>
                 <div className="text-right text-sm tabular-nums"><Badge value={b.status} /><div className="mt-1 text-xs text-zinc-500">{num(b.sent_count)} {L.sent}{b.skipped_count > 0 && ` · ${num(b.skipped_count)} ${L.skipped}`}</div></div>

@@ -6,7 +6,8 @@ import type { AppEnv, Env, Principal } from "../env";
 import { prefixedId, randomToken } from "../lib/crypto";
 import { ApiError, errors, zodMessage } from "../lib/http";
 import { planOf } from "../lib/plans";
-import { sendOne } from "./emails";
+import { sendSystemEmail } from "../lib/system-mail";
+import { bareAddress, domainOf, sendOne } from "./emails";
 
 const actor = (p: Principal) => (p.permission === "agent" ? `agent:${p.apiKeyId}` : p.userId ? "user" : "api");
 
@@ -83,7 +84,7 @@ templates.delete("/:id", async (c) => {
 /** Sends the template to the signed-in user (or the account e-mail) so they can see it in a real inbox. */
 templates.post("/:id/test", async (c) => {
   const p = c.get("principal");
-  const b = z.object({ from: z.string().min(3).max(320) }).safeParse(await c.req.json().catch(() => null));
+  const b = z.object({ from: z.string().max(320).optional() }).safeParse(await c.req.json().catch(() => ({})));
   if (!b.success) throw errors.validation(zodMessage(b.error));
   const t = await c.env.DB.prepare("SELECT subject, html, text FROM templates WHERE id = ? AND account_id = ?").bind(c.req.param("id"), p.accountId).first<{ subject: string; html: string; text: string | null }>();
   if (!t) throw errors.notFound("Template");
@@ -94,8 +95,37 @@ templates.post("/:id/test", async (c) => {
   if (!to) throw errors.notFound("Owner e-mail");
   const vars = { first_name: "Test", last_name: "", email: to, unsubscribe_url: "#" };
   const fill = (s: string) => s.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in vars ? vars[k as keyof typeof vars] : m));
-  const r = await sendOne(c.env, p, { from: b.data.from, to: [to], subject: `[TEST] ${fill(t.subject || "Template preview")}`, html: fill(t.html), text: t.text ? fill(t.text) : undefined, tags: [{ name: "category", value: "test" }] }, null);
-  return c.json({ ...r, to });
+  const subject = `[TEST] ${fill(t.subject || "Template preview")}`;
+  const html = fill(t.html);
+  const text = t.text ? fill(t.text) : undefined;
+
+  const acc = await c.env.DB.prepare("SELECT plan, status FROM accounts WHERE id = ?").bind(p.accountId).first<{ plan: string; status: string }>();
+  const canSendPaid = acc?.status === "active" && planOf(acc.plan).canSend;
+  const fromRaw = b.data.from?.trim() ?? "";
+  let hasVerifiedDomain = false;
+  if (fromRaw && bareAddress(fromRaw).includes("@")) {
+    const fd = domainOf(fromRaw);
+    const doms = await c.env.DB.prepare("SELECT name FROM domains WHERE account_id = ? AND status = 'verified'").bind(p.accountId).all<{ name: string }>();
+    hasVerifiedDomain = doms.results.some((d) => fd === d.name || fd.endsWith(`.${d.name}`));
+  }
+
+  // If the account has an active paid plan AND a verified sender domain, send through its own pipeline.
+  if (canSendPaid && hasVerifiedDomain) {
+    const r = await sendOne(c.env, p, { from: fromRaw, to: [to], subject, html, text, tags: [{ name: "category", value: "test" }] }, null);
+    return c.json({ ...r, to, mode: "domain" });
+  }
+
+  // Layperson / pre-subscription self-preview: up to 5 previews/day strictly to the owner's verified login inbox.
+  if (acc?.status !== "active") throw errors.suspended(null);
+  const dayWindow = Math.floor(Date.now() / 86_400_000);
+  const rl = await c.env.DB.prepare(
+    "INSERT INTO rate_limits (key_id, window, count) VALUES (?,?,1) ON CONFLICT(key_id, window) DO UPDATE SET count = count + 1 RETURNING count",
+  ).bind(`self_test:${p.accountId}`, dayWindow).first<{ count: number }>();
+  if ((rl?.count ?? 0) > 5) {
+    throw errors.quota("You have used all 5 self-preview emails for today. Connect your domain and choose a plan to send without preview limits.");
+  }
+  const sys = await sendSystemEmail(c.env, to, { subject, html, text: text ?? "" }, "template_preview");
+  return c.json({ id: sys.id, to, mode: "preview", remaining_today: Math.max(0, 5 - (rl?.count ?? 1)) });
 });
 
 // ---------------------------------------------------------------- media

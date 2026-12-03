@@ -1,5 +1,8 @@
 // Audiences, contacts and broadcasts. Broadcasts are sent in small batches by the cron
 // trigger (free-plan friendly) and always carry RFC 8058 one-click unsubscribe headers.
+// Supports ActiveCampaign-style dynamic segment sends, live tag exclusions, custom CRM merge fields,
+// and conditional content blocks ({{#if tag:vip}}...{{else}}...{{/if}}).
+import { TAG_RE } from "@novamail/email";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv, Env, Principal } from "../env";
@@ -7,6 +10,7 @@ import { b64decode, base64url, prefixedId, safeEqual, uuidv7 } from "../lib/cryp
 import { ApiError, errors, zodMessage } from "../lib/http";
 import { sendOne } from "./emails";
 import { onAudienceJoin } from "./funnels";
+import { applySegment, loadPeople, rulesSchema } from "./crm";
 import { emit } from "../lib/events";
 
 export const BATCH_SIZE = 40; // per cron tick per broadcast (subrequest budget on the free plan)
@@ -46,14 +50,87 @@ export async function readUnsubscribeToken(env: Env, token: string) {
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** HTML-safe personalization: contact-supplied values are escaped; keys ending in `_html` are trusted markup. */
-export function personalizeHtml(tpl: string | null | undefined, vars: Record<string, string>) {
-  return personalize(tpl, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, k.endsWith("_html") ? v : escapeHtml(v)])));
+/** Evaluates ActiveCampaign-style conditional blocks: {{#if tag:vip}}...{{else}}...{{/if}} and {{#unless tag:purchased}}...{{/unless}}. */
+export function evaluateConditionals(tpl: string, ctx: { tags?: Set<string>; vars?: Record<string, string> }): string {
+  if (!tpl.includes("{{#")) return tpl;
+  const check = (kind: string, key: string) => {
+    if (kind === "tag") return !!ctx.tags?.has(key.toLowerCase());
+    if (kind === "field") return Boolean((ctx.vars?.[key] ?? "").trim());
+    return false;
+  };
+  let out = tpl.replace(/\{\{#if\s+(tag|field):([a-zA-Z0-9_.:-]+)\s*\}\}([\s\S]*?)\{\{\/if\}\}/g, (_m, kind: string, key: string, inner: string) => {
+    const [yes, no = ""] = inner.split(/\{\{\s*else\s*\}\}/);
+    return check(kind, key) ? yes! : no;
+  });
+  out = out.replace(/\{\{#unless\s+(tag|field):([a-zA-Z0-9_.:-]+)\s*\}\}([\s\S]*?)\{\{\/unless\}\}/g, (_m, kind: string, key: string, inner: string) => {
+    const [yes, no = ""] = inner.split(/\{\{\s*else\s*\}\}/);
+    return !check(kind, key) ? yes! : no;
+  });
+  return out;
 }
 
-export function personalize(tpl: string | null | undefined, vars: Record<string, string>) {
+/** HTML-safe personalization: contact-supplied values are escaped; keys ending in `_html` are trusted markup. */
+export function personalizeHtml(tpl: string | null | undefined, vars: Record<string, string>, tags?: Set<string>) {
   if (!tpl) return undefined;
-  return tpl.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in vars ? vars[k]! : m));
+  const resolved = evaluateConditionals(tpl, { tags, vars });
+  return personalize(resolved, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, k.endsWith("_html") ? v : escapeHtml(v)])));
+}
+
+export function personalize(tpl: string | null | undefined, vars: Record<string, string>, tags?: Set<string>) {
+  if (!tpl) return undefined;
+  const resolved = tags ? evaluateConditionals(tpl, { tags, vars }) : tpl;
+  return resolved.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in vars ? vars[k]! : m));
+}
+
+const BUILTIN_VARS = new Set(["first_name", "last_name", "email", "unsubscribe_url", "preferences_url"]);
+
+function needsProfileLookup(b: Record<string, any>, excluded: Set<string>): boolean {
+  if (excluded.size > 0) return true;
+  const hay = [b.subject, b.html, b.text, b.ab].filter(Boolean).join("\n");
+  if (hay.includes("{{#")) return true;
+  for (const m of hay.matchAll(/\{\{\s*(\w+)\s*\}\}/g)) {
+    if (!BUILTIN_VARS.has(m[1]!)) return true;
+  }
+  return false;
+}
+
+/** Batch-loads CRM custom fields, phone, company and merged tags for up to BATCH_SIZE recipients in one D1 roundtrip. */
+export async function contactProfilesBatch(env: Env, accountId: string, emails: string[]): Promise<Map<string, { vars: Record<string, string>; tags: Set<string> }>> {
+  const out = new Map<string, { vars: Record<string, string>; tags: Set<string> }>();
+  if (!emails.length) return out;
+  const uniq = [...new Set(emails.map((e) => e.toLowerCase()))];
+  for (const e of uniq) out.set(e, { vars: { phone: "", company: "" }, tags: new Set() });
+  const ph = uniq.map(() => "?").join(",");
+  const [pd, cts] = await env.DB.batch([
+    env.DB.prepare(`SELECT email, phone, company, fields FROM people_data WHERE account_id = ? AND email IN (${ph})`).bind(accountId, ...uniq),
+    env.DB.prepare(`SELECT email, tags FROM contacts WHERE account_id = ? AND email IN (${ph})`).bind(accountId, ...uniq),
+  ]);
+  for (const row of pd!.results as { email: string; phone?: string | null; company?: string | null; fields?: string }[]) {
+    const entry = out.get(row.email.toLowerCase());
+    if (!entry) continue;
+    let custom: Record<string, string> = {};
+    try {
+      if (row.fields) {
+        const parsed = JSON.parse(row.fields) as Record<string, unknown>;
+        custom = Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, String(v ?? "")]));
+      }
+    } catch { /* ignore */ }
+    entry.vars = { ...custom, phone: row.phone ?? custom.phone ?? "", company: row.company ?? custom.company ?? "" };
+  }
+  for (const r of cts!.results as { email: string; tags?: string }[]) {
+    const entry = out.get(r.email.toLowerCase());
+    if (!entry) continue;
+    try {
+      const arr = JSON.parse(r.tags ?? "[]");
+      if (Array.isArray(arr)) for (const t of arr) entry.tags.add(String(t).toLowerCase());
+    } catch { /* ignore */ }
+  }
+  return out;
+}
+
+export async function contactProfileVars(env: Env, accountId: string, email: string): Promise<{ vars: Record<string, string>; tags: Set<string> }> {
+  const map = await contactProfilesBatch(env, accountId, [email]);
+  return map.get(email.toLowerCase()) ?? { vars: { phone: "", company: "" }, tags: new Set() };
 }
 
 // ---------------- audiences & contacts ----------------
@@ -135,7 +212,9 @@ export const broadcasts = new Hono<AppEnv>();
 
 const bcSchema = z
   .object({
-    audience_id: z.string(),
+    audience_id: z.string().optional(),
+    segment_id: z.string().max(64).optional(),
+    exclude_tags: z.array(z.string().regex(TAG_RE)).max(20).optional(),
     name: z.string().max(200).optional(),
     from: z.string().min(3).max(320),
     reply_to: z.string().max(320).optional(),
@@ -151,12 +230,29 @@ const bcSchema = z
       wait_hours: z.number().min(1).max(72).default(4),
     }).optional(),
   })
+  .refine((v) => Boolean(v.audience_id || v.segment_id), { message: "Provide `audience_id` or `segment_id`.", path: ["audience_id"] })
   .refine((v) => v.html || v.text || v.template_id, { message: "Provide `template_id`, `html` or `text`.", path: ["html"] });
 
 broadcasts.post("/", async (c) => {
   const p = c.get("principal");
   const b = await parse(bcSchema, c.req.raw);
-  await own(c.env, "audiences", b.audience_id, p.accountId);
+  let audienceId = b.audience_id ?? "";
+  let segName = "";
+  if (b.segment_id) {
+    const seg = await c.env.DB.prepare("SELECT name FROM segments WHERE id = ? AND account_id = ?").bind(b.segment_id, p.accountId).first<{ name: string }>();
+    if (!seg) throw errors.notFound("Segment");
+    segName = seg.name;
+  }
+  if (audienceId) {
+    await own(c.env, "audiences", audienceId, p.accountId);
+  } else {
+    // Dynamic segment target: create a hidden `Segment · ...` audience (excluded from public preference center)
+    // that `processBroadcasts` populates dynamically at exact send time.
+    audienceId = prefixedId("aud");
+    await c.env.DB.prepare("INSERT INTO audiences (id, account_id, name, created_at) VALUES (?,?,?,?)")
+      .bind(audienceId, p.accountId, `Segment · ${segName}`, Date.now())
+      .run();
+  }
   let { subject, html, text } = b;
   if (b.template_id) {
     const t = await c.env.DB.prepare("SELECT subject, html, text FROM templates WHERE id = ? AND account_id = ?").bind(b.template_id, p.accountId).first<{ subject: string; html: string; text: string | null }>();
@@ -168,18 +264,29 @@ broadcasts.post("/", async (c) => {
   if (!subject) throw errors.validation("subject is required (or use a template with a subject).");
   const id = prefixedId("bc");
   const ab = b.ab ? { variants: [subject, ...b.ab.subjects], test_percent: b.ab.test_percent, metric: b.ab.metric, wait_hours: b.ab.wait_hours, test_size: null, winner: null, test_done_at: null } : null;
-  await c.env.DB.prepare("INSERT INTO broadcasts (id, account_id, audience_id, name, from_addr, reply_to, subject, html, text, template_id, ab, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
-    .bind(id, p.accountId, b.audience_id, b.name ?? null, b.from, b.reply_to ?? null, subject, html ?? null, text ?? null, b.template_id ?? null, ab ? JSON.stringify(ab) : null, Date.now())
+  const excludeTags = b.exclude_tags?.length ? JSON.stringify([...new Set(b.exclude_tags.map((t) => t.toLowerCase()))]) : null;
+  await c.env.DB.prepare(
+    "INSERT INTO broadcasts (id, account_id, audience_id, segment_id, exclude_tags, name, from_addr, reply_to, subject, html, text, template_id, ab, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+  )
+    .bind(id, p.accountId, audienceId, b.segment_id ?? null, excludeTags, b.name ?? null, b.from, b.reply_to ?? null, subject, html ?? null, text ?? null, b.template_id ?? null, ab ? JSON.stringify(ab) : null, Date.now())
     .run();
-  return c.json({ object: "broadcast", id, status: "draft" }, 201);
+  return c.json({ object: "broadcast", id, status: "draft", segment_id: b.segment_id ?? null, exclude_tags: b.exclude_tags ?? [] }, 201);
 });
 
 broadcasts.get("/", async (c) => {
-  const r = await c.env.DB.prepare("SELECT id, name, audience_id, subject, status, status_reason, sent_count, skipped_count, created_at, started_at, finished_at, send_at, resend_of, smart_time, ab FROM broadcasts WHERE account_id = ? ORDER BY created_at DESC LIMIT 100").bind(c.get("principal").accountId).all();
-  return c.json({ object: "list", data: r.results });
+  const r = await c.env.DB.prepare(
+    "SELECT id, name, audience_id, segment_id, exclude_tags, subject, status, status_reason, sent_count, skipped_count, created_at, started_at, finished_at, send_at, resend_of, smart_time, ab FROM broadcasts WHERE account_id = ? ORDER BY created_at DESC LIMIT 100",
+  ).bind(c.get("principal").accountId).all<Record<string, any>>();
+  return c.json({
+    object: "list",
+    data: r.results.map((b) => ({ ...b, exclude_tags: b.exclude_tags ? JSON.parse(b.exclude_tags) : [] })),
+  });
 });
 
-broadcasts.get("/:id", async (c) => c.json({ object: "broadcast", ...(await own(c.env, "broadcasts", c.req.param("id"), c.get("principal").accountId)) }));
+broadcasts.get("/:id", async (c) => {
+  const row = await own(c.env, "broadcasts", c.req.param("id"), c.get("principal").accountId);
+  return c.json({ object: "broadcast", ...row, exclude_tags: row.exclude_tags ? JSON.parse(row.exclude_tags as string) : [] });
+});
 
 broadcasts.post("/:id/send", async (c) => {
   const b = await own(c.env, "broadcasts", c.req.param("id"), c.get("principal").accountId);
@@ -205,8 +312,8 @@ broadcasts.post("/:id/resend", async (c) => {
   const id = prefixedId("bc");
   const now = Date.now();
   const at = Math.max(now, (b.finished_at as number) + o.data.after_hours * 3_600_000);
-  await c.env.DB.prepare("INSERT INTO broadcasts (id, account_id, audience_id, name, from_addr, reply_to, subject, html, text, template_id, resend_of, status, send_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'scheduled', ?, ?)")
-    .bind(id, p.accountId, b.audience_id, `${b.name ?? b.subject} — resend to non-openers`, b.from_addr, b.reply_to, o.data.subject, b.html, b.text, b.template_id, b.id, at, now).run();
+  await c.env.DB.prepare("INSERT INTO broadcasts (id, account_id, audience_id, exclude_tags, name, from_addr, reply_to, subject, html, text, template_id, resend_of, status, send_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'scheduled', ?, ?)")
+    .bind(id, p.accountId, b.audience_id, b.exclude_tags ?? null, `${b.name ?? b.subject} — resend to non-openers`, b.from_addr, b.reply_to, o.data.subject, b.html, b.text, b.template_id, b.id, at, now).run();
   return c.json({ object: "broadcast", id, status: "scheduled", send_at: at, resend_of: b.id }, 201);
 });
 
@@ -257,6 +364,55 @@ const eligibleSql = `FROM contacts c WHERE c.audience_id = ?1 AND c.id > ?6 AND 
 
 const HOUR = 3_600_000;
 
+/** Evaluates a broadcast's dynamic `segment_id` LIVE right when sending starts (ActiveCampaign dynamic segment behaviour). */
+async function syncDynamicSegmentAtSendTime(env: Env, b: Record<string, any>, now: number) {
+  if (!b.segment_id || b.segment_synced_at) return b.audience_id as string;
+  const seg = await env.DB.prepare("SELECT name, rules FROM segments WHERE id = ? AND account_id = ?")
+    .bind(b.segment_id, b.account_id)
+    .first<{ name: string; rules: string }>();
+  if (!seg) {
+    await env.DB.prepare("UPDATE broadcasts SET segment_synced_at = ? WHERE id = ?").bind(now, b.id).run();
+    return b.audience_id as string;
+  }
+  const audRow = await env.DB.prepare("SELECT name FROM audiences WHERE id = ?").bind(b.audience_id).first<{ name: string }>();
+  const isDedicatedSegAud = (audRow?.name ?? "").startsWith("Segment · ");
+  const all = await loadPeople(env, b.account_id, now);
+  let matched = applySegment(all, rulesSchema.parse(JSON.parse(seg.rules)), now).filter((p) => p.subscribed);
+  if (!isDedicatedSegAud) {
+    // User chose BOTH a list AND a segment: intersect them dynamically at send time.
+    matched = matched.filter((p) => p.lists.includes(b.audience_id));
+  }
+  let targetAudId = b.audience_id as string;
+  if (!isDedicatedSegAud) {
+    targetAudId = prefixedId("aud");
+    await env.DB.prepare("INSERT INTO audiences (id, account_id, name, created_at) VALUES (?,?,?,?)")
+      .bind(targetAudId, b.account_id, `Segment · ${seg.name} · ${b.id}`, now)
+      .run();
+  } else {
+    await env.DB.prepare("DELETE FROM contacts WHERE audience_id = ?").bind(targetAudId).run();
+  }
+  const stmts = matched.map((m, i) =>
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO contacts (id, account_id, audience_id, email, first_name, last_name, unsubscribed, tags, created_at) VALUES (?,?,?,?,?,?,0,?,?)",
+    ).bind(`con_${uuidv7(now + i)}`, b.account_id, targetAudId, m.email, m.first_name, m.last_name, JSON.stringify(m.tags), now),
+  );
+  for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
+  await env.DB.prepare("UPDATE broadcasts SET audience_id = ?, segment_synced_at = ? WHERE id = ?").bind(targetAudId, now, b.id).run();
+  b.audience_id = targetAudId;
+  b.segment_synced_at = now;
+  return targetAudId;
+}
+
+function parseExcludeTags(raw: unknown): Set<string> {
+  if (!raw) return new Set();
+  try {
+    const arr = JSON.parse(String(raw));
+    return new Set(Array.isArray(arr) ? arr.map((t) => String(t).toLowerCase()) : []);
+  } catch {
+    return new Set();
+  }
+}
+
 /** Usual open hour (UTC, 0–23) per recipient, plus the list-wide favourite as fallback. */
 export async function openHours(env: Env, accountId: string) {
   const r = await env.DB.prepare(
@@ -301,6 +457,8 @@ export async function processBroadcasts(env: Env, now = Date.now(), fetcher: typ
   const active = await env.DB.prepare("SELECT * FROM broadcasts WHERE status = 'sending' ORDER BY started_at LIMIT 5").all<Record<string, any>>();
   const out: { id: string; sent: number; done: boolean }[] = [];
   for (const b of active.results) {
+    await syncDynamicSegmentAtSendTime(env, b, now);
+    const excluded = parseExcludeTags(b.exclude_tags);
     const ab: AbState | null = b.ab ? JSON.parse(b.ab) : null;
     if (ab && ab.test_size === null) {
       const total = (await env.DB.prepare(`SELECT COUNT(*) AS n ${eligibleSql}`).bind(b.audience_id, b.account_id, b.id, b.resend_of ?? null, null, b.cursor ?? "").first<{ n: number }>())!.n;
@@ -308,7 +466,7 @@ export async function processBroadcasts(env: Env, now = Date.now(), fetcher: typ
       await env.DB.prepare("UPDATE broadcasts SET ab = ? WHERE id = ?").bind(JSON.stringify(ab), b.id).run();
     }
     if (b.smart_time && !ab) {
-      out.push(await processSmart(env, b, now, fetcher));
+      out.push(await processSmart(env, b, excluded, now, fetcher));
       continue;
     }
     const inTest = ab && ab.winner === null;
@@ -316,6 +474,10 @@ export async function processBroadcasts(env: Env, now = Date.now(), fetcher: typ
     const contacts = await env.DB.prepare(`SELECT c.id, c.email, c.first_name, c.last_name ${eligibleSql} ORDER BY c.id LIMIT ?5`)
       .bind(b.audience_id, b.account_id, b.id, b.resend_of ?? null, Math.min(BATCH_SIZE, room), b.cursor ?? "")
       .all<{ id: string; email: string; first_name: string | null; last_name: string | null }>();
+    const profMap = needsProfileLookup(b, excluded)
+      ? await contactProfilesBatch(env, b.account_id, contacts.results.map((x) => x.email))
+      : null;
+    const emptyProf = { vars: { phone: "", company: "" }, tags: new Set<string>() };
     let sent = 0;
     let skipped = 0;
     let pause: string | null = null;
@@ -323,8 +485,14 @@ export async function processBroadcasts(env: Env, now = Date.now(), fetcher: typ
       const variant = !ab ? 0 : inTest ? (b.sent_count + sent + skipped) % ab.variants.length : ab.winner!;
       const subject = ab ? ab.variants[variant]! : b.subject;
       let emailId: string | null = null;
+      const prof = profMap?.get(ct.email.toLowerCase()) ?? emptyProf;
+      if (excluded.size && [...excluded].some((t) => prof.tags.has(t))) {
+        skipped++;
+        await env.DB.prepare("INSERT OR IGNORE INTO broadcast_recipients (broadcast_id, email, email_id, variant, created_at) VALUES (?,?,?,?,?)").bind(b.id, ct.email, null, variant, now).run();
+        continue;
+      }
       try {
-        emailId = await sendToContact(env, b, ct, subject, variant, ab ? [{ name: "variant", value: String.fromCharCode(65 + variant) }] : [], fetcher);
+        emailId = await sendToContact(env, b, ct, prof, subject, variant, ab ? [{ name: "variant", value: String.fromCharCode(65 + variant) }] : [], fetcher);
         sent++;
       } catch (e) {
         if (e instanceof ApiError && (e.status === 429 || e.status === 403)) {
@@ -348,10 +516,26 @@ export async function processBroadcasts(env: Env, now = Date.now(), fetcher: typ
   return out;
 }
 
-async function sendToContact(env: Env, b: Record<string, any>, ct: { id: string; email: string; first_name: string | null; last_name: string | null }, subject: string, variant: number, extraTags: { name: string; value: string }[], fetcher: typeof fetch) {
+async function sendToContact(
+  env: Env,
+  b: Record<string, any>,
+  ct: { id: string; email: string; first_name: string | null; last_name: string | null },
+  prof: { vars: Record<string, string>; tags: Set<string> },
+  subject: string,
+  _variant: number,
+  extraTags: { name: string; value: string }[],
+  fetcher: typeof fetch,
+) {
   const principal: Principal = { accountId: b.account_id, apiKeyId: `broadcast:${b.id}`, permission: "full", domainId: null };
   const unsub = `${env.PUBLIC_URL}/u/${await unsubscribeToken(env, ct.id)}`;
-  const vars = { first_name: ct.first_name ?? "", last_name: ct.last_name ?? "", email: ct.email, unsubscribe_url: unsub, preferences_url: unsub };
+  const vars = {
+    ...prof.vars,
+    first_name: ct.first_name ?? "",
+    last_name: ct.last_name ?? "",
+    email: ct.email,
+    unsubscribe_url: unsub,
+    preferences_url: unsub,
+  };
   return (await sendOne(
     env,
     principal,
@@ -359,9 +543,9 @@ async function sendToContact(env: Env, b: Record<string, any>, ct: { id: string;
       from: b.from_addr,
       to: [ct.email],
       reply_to: b.reply_to ? [b.reply_to] : undefined,
-      subject: personalize(subject, vars)!,
-      html: personalizeHtml(b.html, vars),
-      text: personalize(b.text, vars),
+      subject: personalize(subject, vars, prof.tags)!,
+      html: personalizeHtml(b.html, vars, prof.tags),
+      text: personalize(b.text, vars, prof.tags),
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click", Precedence: "bulk" },
       tags: [{ name: "category", value: "broadcast" }, { name: "broadcast", value: b.id.replace(/[^A-Za-z0-9_-]/g, "") }, ...extraTags],
     },
@@ -372,7 +556,7 @@ async function sendToContact(env: Env, b: Record<string, any>, ct: { id: string;
 }
 
 /** Smart send time: queue everyone at their usual open hour once, then send whoever is due. */
-async function processSmart(env: Env, b: Record<string, any>, now: number, fetcher: typeof fetch) {
+async function processSmart(env: Env, b: Record<string, any>, excluded: Set<string>, now: number, fetcher: typeof fetch) {
   if (!b.queued_at) {
     const start = b.started_at ?? now;
     const { per, top } = await openHours(env, b.account_id);
@@ -389,14 +573,20 @@ async function processSmart(env: Env, b: Record<string, any>, now: number, fetch
             EXISTS (SELECT 1 FROM suppressions s WHERE s.account_id = ? AND s.address = c.email) AS suppressed
        FROM broadcast_queue q JOIN contacts c ON c.id = q.contact_id WHERE q.broadcast_id = ? AND q.due_at <= ? ORDER BY q.due_at LIMIT ?`,
   ).bind(b.account_id, b.id, now, BATCH_SIZE).all<{ id: string; email: string; first_name: string | null; last_name: string | null; unsubscribed: number; suppressed: number }>();
+  const profMap = needsProfileLookup(b, excluded)
+    ? await contactProfilesBatch(env, b.account_id, due.results.map((x) => x.email))
+    : null;
+  const emptyProf = { vars: { phone: "", company: "" }, tags: new Set<string>() };
   let sent = 0, skipped = 0;
   let pause: string | null = null;
   for (const ct of due.results) {
     let emailId: string | null = null;
-    if (ct.unsubscribed || ct.suppressed) skipped++;
+    const prof = profMap?.get(ct.email.toLowerCase()) ?? emptyProf;
+    const isExcluded = excluded.size > 0 && [...excluded].some((t) => prof.tags.has(t));
+    if (ct.unsubscribed || ct.suppressed || isExcluded) skipped++;
     else {
       try {
-        emailId = await sendToContact(env, b, ct, b.subject, 0, [{ name: "send_time", value: "smart" }], fetcher);
+        emailId = await sendToContact(env, b, ct, prof, b.subject, 0, [{ name: "send_time", value: "smart" }], fetcher);
         sent++;
       } catch (e) {
         if (e instanceof ApiError && (e.status === 429 || e.status === 403)) { pause = e.message; break; }

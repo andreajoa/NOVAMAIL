@@ -1,5 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  "account_id": "7ef2450965811249288bc35188f7cbf9",
   "name": "novamail-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",

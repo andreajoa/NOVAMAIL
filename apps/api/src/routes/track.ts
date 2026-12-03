@@ -1,9 +1,12 @@
-// Public open-pixel and click-redirect endpoints (signed tokens; see lib/tracking.ts).
+// Public open-pixel, click-redirect and lightweight first-party Site & Event Tracking (/t/site.js, /t/site).
 import { Hono } from "hono";
+import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import { sha256Hex } from "../lib/crypto";
 import { PIXEL, readTrackToken } from "../lib/tracking";
 import { enqueueCustomerEvent } from "../lib/webhooks";
+import { emit } from "../lib/events";
+import { onPageVisited } from "./funnels";
 
 const RANK: Record<string, number> = { queued: 0, delayed: 1, held: 1, delivered: 2, opened: 3, clicked: 4, bounced: 5, complained: 6 };
 
@@ -57,4 +60,55 @@ track.get("/c/:token", async (c) => {
     })(),
   );
   return c.redirect(t.u, 302);
+});
+
+// ---------------- Lightweight Site & Event Tracking (ActiveCampaign Site Tracking parity) ----------------
+
+track.get("/site.js", (c) => {
+  const acc = (c.req.query("a") ?? "").replace(/[^A-Za-z0-9_-]/g, "");
+  const base = c.env.PUBLIC_URL;
+  const js = `(function(){var B=${JSON.stringify(base)},s=document.currentScript,A=${JSON.stringify(acc)}||(s&&s.getAttribute("data-account"))||"";if(!A)return;
+function getE(){try{var q=new URLSearchParams(location.search).get("nm_email");if(q&&q.indexOf("@")>0){localStorage.setItem("nm_e",q.trim().toLowerCase());return q.trim().toLowerCase()}return localStorage.getItem("nm_e")||""}catch(e){return""}}
+function send(ev,d){var em=getE();if(!em)return;var p=JSON.stringify({account_id:A,email:em,event:ev||"page_visit",url:location.href,data:d||{}});try{if(navigator.sendBeacon)navigator.sendBeacon(B+"/t/site",new Blob([p],{type:"application/json"}));else fetch(B+"/t/site",{method:"POST",headers:{"content-type":"application/json"},body:p,keepalive:true})}catch(e){}}
+window.novamail={identify:function(e){if(e&&e.indexOf("@")>0){try{localStorage.setItem("nm_e",e.trim().toLowerCase())}catch(x){}send("page_visit")}},track:function(ev,d){send(ev,d)},page:function(){send("page_visit")}};
+if(getE())send("page_visit");})();`;
+  return c.body(js, 200, { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=3600" });
+});
+
+const siteSchema = z.object({
+  account_id: z.string().min(4).max(64),
+  email: z.email().max(254).transform((e) => e.trim().toLowerCase()),
+  event: z.string().min(1).max(60).default("page_visit"),
+  url: z.string().max(500).optional(),
+  data: z.record(z.string().max(40), z.union([z.string().max(200), z.number(), z.boolean()])).optional(),
+});
+
+track.post("/site", async (c) => {
+  const b = siteSchema.safeParse(await c.req.json().catch(() => null));
+  if (!b.success) return c.json({ ok: false }, 422);
+  const ip = c.req.header("cf-connecting-ip") ?? "0.0.0.0";
+  const w = Math.floor(Date.now() / 60_000);
+  const rl = await c.env.DB.prepare("INSERT INTO rate_limits (key_id, window, count) VALUES (?,?,1) ON CONFLICT(key_id, window) DO UPDATE SET count = count + 1 RETURNING count")
+    .bind(`site:${ip}:${b.data.account_id}`, w)
+    .first<{ count: number }>();
+  if ((rl?.count ?? 0) > 60) return c.json({ ok: false }, 429);
+
+  // Only record site activity for opted-in contacts that already exist in this account.
+  const known = await c.env.DB.prepare("SELECT 1 AS x FROM contacts WHERE account_id = ? AND email = ? AND unsubscribed = 0 LIMIT 1")
+    .bind(b.data.account_id, b.data.email)
+    .first();
+  if (!known) return c.body(null, 204);
+
+  const now = Date.now();
+  const actType = b.data.event === "page_visit" ? "page_visit" : `event:${b.data.event}`;
+  await c.env.DB.prepare("INSERT INTO activities (account_id, email, type, data, created_at) VALUES (?,?,?,?,?)")
+    .bind(b.data.account_id, b.data.email, actType, JSON.stringify({ event: b.data.event, url: b.data.url ?? null, ...(b.data.data ?? {}) }), now)
+    .run();
+  c.executionCtx.waitUntil(
+    (async () => {
+      await emit(c.env, b.data.account_id, "contact.page_visited", { email: b.data.email, event: b.data.event, url: b.data.url ?? null });
+      if (b.data.url) await onPageVisited(c.env, b.data.account_id, b.data.email, b.data.url);
+    })(),
+  );
+  return c.body(null, 204);
 });
