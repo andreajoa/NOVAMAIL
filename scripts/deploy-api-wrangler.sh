@@ -4,6 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../apps/api"
 export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-7ef2450965811249288bc35188f7cbf9}"
 CONF="$HOME/.config/novamail"
+if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] && [ -s "$CONF/cloudflare-token" ]; then
+  CLOUDFLARE_API_TOKEN="$(tr -d '[:space:]' < "$CONF/cloudflare-token")"
+  export CLOUDFLARE_API_TOKEN
+fi
 # Sending node removed from AWS on 2026-11-26 (port 25 denied). POSTAL_ADMIN_TOKEN already lives
 # in the Worker secrets; pass POSTAL_ADMIN_TOKEN=... only when a new node exists.
 
