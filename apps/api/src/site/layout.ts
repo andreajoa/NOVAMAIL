@@ -2,7 +2,7 @@
 // Semantic HTML + inline CSS, zero external scripts: instant TTFB/LCP at the Cloudflare Edge
 // and 100% readable by Googlebot, Bingbot, GPTBot, OAI-SearchBot, ClaudeBot and PerplexityBot.
 
-export const SITE = "https://app.novamail.nexaclouds.online";
+export const SITE = "https://novaemail.online";
 export const API_DOCS = "https://api.novamail.nexaclouds.online/docs";
 export const STATUS = "https://api.novamail.nexaclouds.online/status";
 export const UPDATED = "2026-12-03";
@@ -189,7 +189,7 @@ export const ORG = {
   name: "NovaMail",
   url: `${SITE}/`,
   logo: `${SITE}/icon.svg`,
-  email: "novamail@nexaclouds.online",
+  email: "contato@novaemail.online",
   areaServed: [
     { "@type": "Country", name: "United States", identifier: "US" },
     { "@type": "Country", name: "Canada", identifier: "CA" },

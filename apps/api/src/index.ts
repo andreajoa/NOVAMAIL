@@ -197,7 +197,20 @@ const withDb = (env: Env): Env => (env.DB ? env : { ...env, DB: openDb(env.NOVAD
  */
 export async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
-  if (env.APP_URL && url.hostname === new URL(env.APP_URL).hostname) {
+  const appHost = env.APP_URL ? new URL(env.APP_URL).hostname : "";
+  // www.novaemail.online → novaemail.online (one canonical host for search engines).
+  if (appHost && url.hostname === "www." + appHost) {
+    return new Response(null, { status: 301, headers: { location: `${env.APP_URL}${url.pathname}${url.search}`, "cache-control": "public, max-age=86400" } });
+  }
+  // Old host: public pages move to the new domain (301); the dashboard, /api, /d/ and email images keep working here.
+  const legacy = !!env.LEGACY_APP_HOST && url.hostname === env.LEGACY_APP_HOST;
+  if (legacy && !url.pathname.startsWith("/api") && !url.pathname.startsWith("/d/")) {
+    const hasSession = /(?:^|;\s*)nm_session=/.test(req.headers.get("cookie") ?? "");
+    if (site(req, hasSession)) {
+      return new Response(null, { status: 301, headers: { location: `${env.APP_URL}${url.pathname}${url.search}`, "cache-control": "public, max-age=86400" } });
+    }
+  }
+  if (appHost && (url.hostname === appHost || legacy)) {
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       url.pathname = url.pathname.slice(4) || "/";
       return app.fetch(new Request(url, req), withDb(env), ctx);

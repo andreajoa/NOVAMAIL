@@ -13,7 +13,7 @@ export interface TemplatePreset {
   date?: string;
 }
 
-const IMG = "https://app.novamail.nexaclouds.online/tpl";
+const IMG = "https://novaemail.online/tpl";
 const FOOT = { id: "f", type: "footer" as const, html: "Your Company · 123 Main Street, City · You received this email because you subscribed.", unsubscribe: true };
 
 const BASE: TemplatePreset[] = [

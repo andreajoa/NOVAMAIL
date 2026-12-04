@@ -121,5 +121,5 @@ export function formHtml(cfg: FormConfig, opts: { action: string; closable?: boo
   return `<div class="nm-card" role="dialog" aria-label="${escHtml(cfg.title)}">${opts.closable ? '<button class="nm-x" type="button" aria-label="Close">×</button>' : ""}${img ? `<img class="nm-img" src="${escHtml(img)}" alt="">` : ""}<div class="nm-body">
 <h2 class="nm-title">${escHtml(cfg.title)}</h2>${cfg.text ? `<p class="nm-text">${escHtml(cfg.text)}</p>` : ""}
 <form class="nm-form" method="post" action="${escHtml(opts.action)}" novalidate>${fields}${customHtml}<input class="nm-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="t" value="${Date.now()}"><button class="nm-btn" type="submit">${escHtml(cfg.button)}</button><p class="nm-err" role="alert" hidden></p></form>
-${cfg.consent_text ? `<p class="nm-legal">${escHtml(cfg.consent_text)}</p>` : ""}${opts.branding !== false ? '<a class="nm-brand" href="https://app.novamail.nexaclouds.online/?ref=form" target="_blank" rel="noopener">Powered by NovaMail</a>' : ""}</div></div>`;
+${cfg.consent_text ? `<p class="nm-legal">${escHtml(cfg.consent_text)}</p>` : ""}${opts.branding !== false ? '<a class="nm-brand" href="https://novaemail.online/?ref=form" target="_blank" rel="noopener">Powered by NovaMail</a>' : ""}</div></div>`;
 }
