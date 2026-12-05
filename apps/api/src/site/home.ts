@@ -96,6 +96,7 @@ ul.ticks{list-style:none;padding:0;margin:0;display:grid;gap:11px}ul.ticks li{pa
 .cards h3{margin:0 0 8px;font-size:18px;letter-spacing:-.01em}.cards p{margin:0;color:var(--mut)}.cards .ic{font-size:24px;line-height:1;margin-bottom:12px;display:block}
 .tbl{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--card)}
 .tbl table{width:100%;border-collapse:collapse;min-width:620px;font-size:15px}.tbl th,.tbl td{text-align:left;padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:top}.tbl tr:last-child td{border-bottom:0}.tbl th{font-size:13px;color:var(--mut);font-weight:650}.tbl td.nm{font-weight:700;background:var(--accent-soft)}
+@media(max-width:640px){.tbl{overflow:visible;border:0;background:transparent}.tbl table{min-width:0}.tbl thead{display:none}.tbl tr{display:block;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:12px;overflow:hidden}.tbl td{display:flex;justify-content:space-between;gap:14px;padding:10px 14px;text-align:right}.tbl td::before{content:attr(data-label);color:var(--mut);font-size:13px;font-weight:600;text-align:left;flex:0 0 42%}.tbl td:first-child{font-size:17px;justify-content:flex-start}.tbl td:first-child::before{display:none}.tbl tr:last-child td{border-bottom:1px solid var(--line)}.tbl tr td:last-child{border-bottom:0}}
 .example{border-left:4px solid var(--fg);padding:14px 18px;background:var(--card);border-radius:0 12px 12px 0;margin:18px 0 26px;font-size:16.5px}
 .nots{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.nots span{border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:14px;background:var(--card)}
 @supports (animation-timeline: view()){.reveal{animation:rise linear both;animation-timeline:view();animation-range:entry 5% cover 28%}}
@@ -274,8 +275,11 @@ export function home(lang: "en" | "pt-BR") {
         ["Escolha um plano e envie", "Escolha um modelo, escreva a mensagem e envie. Planos a partir de US$12/mês."],
       ];
 
+  const L = en
+    ? { plan: "Plan", price: "Price", emails: "Emails per month", good: "Good for", badge: "“Powered by NovaMail” on your emails?" }
+    : { plan: "Plano", price: "Preço", emails: "E-mails por mês", good: "Bom para", badge: "“Powered by NovaMail” nos seus e-mails?" };
   const planRow = (p: typeof starter, who: string) =>
-    `<tr><td><strong>${p.label}</strong></td><td>${en ? `$${p.priceUsd}/month` : `US$${p.priceUsd}/mês`}</td><td>${n(p.monthly)}</td><td>${esc(who)}</td><td>${esc(p.whiteLabel ? (en ? "No — 100% your brand" : "Não — 100% sua marca") : en ? "Yes, a small line at the bottom" : "Sim, uma linha pequena no rodapé")}</td></tr>`;
+    `<tr><td><strong>${p.label}</strong></td><td data-label="${esc(L.price)}">${en ? `$${p.priceUsd}/month` : `US$${p.priceUsd}/mês`}</td><td data-label="${esc(L.emails)}">${n(p.monthly)}</td><td data-label="${esc(L.good)}">${esc(who)}</td><td data-label="${esc(L.badge)}">${esc(p.whiteLabel ? (en ? "No — 100% your brand" : "Não — 100% sua marca") : en ? "Yes, a small line at the bottom" : "Sim, uma linha pequena no rodapé")}</td></tr>`;
 
   const body = `
 <section class="story reveal" id="what">
@@ -349,11 +353,11 @@ export function home(lang: "en" | "pt-BR") {
   <h2>${esc(en ? "The others charge more as your list grows. NovaMail doesn't." : "Os outros cobram mais conforme sua lista cresce. O NovaMail não.")}</h2>
   <p class="sub">${esc(en ? "Approximate monthly price for a business with 10,000 contacts, based on each company's public price page (December 2026)." : "Preço mensal aproximado para uma empresa com 10.000 contatos, segundo a página de preços de cada empresa (dezembro de 2026).")}</p>
   <div class="tbl"><table><thead><tr><th></th><th>${en ? "How the price is calculated" : "Como o preço é calculado"}</th><th>${en ? "10,000 contacts, per month" : "10.000 contatos, por mês"}</th></tr></thead><tbody>
-  <tr><td class="nm">NovaMail</td><td class="nm">${en ? "By emails sent · contacts unlimited" : "Por e-mails enviados · contatos ilimitados"}</td><td class="nm">${en ? `$${pro.priceUsd} (Pro, ${n(pro.monthly)} emails)` : `US$${pro.priceUsd} (Pro, ${n(pro.monthly)} e-mails)`}</td></tr>
-  <tr><td>ActiveCampaign</td><td>${en ? "By number of contacts" : "Pelo número de contatos"}</td><td>~$375</td></tr>
-  <tr><td>Klaviyo</td><td>${en ? "By number of contacts" : "Pelo número de contatos"}</td><td>~$175</td></tr>
-  <tr><td>beehiiv (Lite)</td><td>${en ? "By number of subscribers" : "Pelo número de assinantes"}</td><td>~$139</td></tr>
-  <tr><td>Mailchimp</td><td>${en ? "By number of contacts" : "Pelo número de contatos"}</td><td>~$135</td></tr>
+  <tr><td class="nm">NovaMail</td><td class="nm" data-label="${en ? "How the price is calculated" : "Como o preço é calculado"}">${en ? "By emails sent · contacts unlimited" : "Por e-mails enviados · contatos ilimitados"}</td><td class="nm" data-label="${en ? "10,000 contacts, per month" : "10.000 contatos, por mês"}">${en ? `$${pro.priceUsd} (Pro, ${n(pro.monthly)} emails)` : `US$${pro.priceUsd} (Pro, ${n(pro.monthly)} e-mails)`}</td></tr>
+  <tr><td>ActiveCampaign</td><td data-label="${en ? "How the price is calculated" : "Como o preço é calculado"}">${en ? "By number of contacts" : "Pelo número de contatos"}</td><td data-label="${en ? "10,000 contacts, per month" : "10.000 contatos, por mês"}">~$375</td></tr>
+  <tr><td>Klaviyo</td><td data-label="${en ? "How the price is calculated" : "Como o preço é calculado"}">${en ? "By number of contacts" : "Pelo número de contatos"}</td><td data-label="${en ? "10,000 contacts, per month" : "10.000 contatos, por mês"}">~$175</td></tr>
+  <tr><td>beehiiv (Lite)</td><td data-label="${en ? "How the price is calculated" : "Como o preço é calculado"}">${en ? "By number of subscribers" : "Pelo número de assinantes"}</td><td data-label="${en ? "10,000 contacts, per month" : "10.000 contatos, por mês"}">~$139</td></tr>
+  <tr><td>Mailchimp</td><td data-label="${en ? "How the price is calculated" : "Como o preço é calculado"}">${en ? "By number of contacts" : "Pelo número de contatos"}</td><td data-label="${en ? "10,000 contacts, per month" : "10.000 contatos, por mês"}">~$135</td></tr>
   </tbody></table></div>
   <p style="margin-top:16px;font-size:14.5px"><a href="${en ? "/compare" : "/pt/comparar"}">${esc(en ? "See the full comparisons →" : "Ver as comparações completas →")}</a></p>
 </section>`;
