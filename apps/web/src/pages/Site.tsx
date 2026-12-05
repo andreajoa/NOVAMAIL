@@ -315,42 +315,143 @@ function LookEditor({ pub }: { pub: any }) {
   );
 }
 
+const D = pt
+  ? {
+      hint: "Use um endereço seu, como news.suamarca.com ou www.suamarca.com. O NovaMail descobre onde está o seu domínio e faz a ligação pra você. O cadeado de segurança sai sozinho.",
+      where: (n: string) => `Seu domínio está na ${n}.`,
+      autoTitle: "Ligar automaticamente (recomendado)",
+      autoSub: (n: string) => `Cole uma chave de acesso da ${n} e o NovaMail cria tudo sozinho. A chave é usada só agora e não fica guardada.`,
+      getKey: "Como gerar a chave", autoBtn: "Ligar meu domínio agora",
+      cf: "Chave (token) da Cloudflare com permissão Zone → DNS → Edit", gdKey: "GoDaddy API Key (Production)", gdSecret: "GoDaddy API Secret",
+      hs: "Chave de API da Hostinger (hPanel → Perfil → API)", dop: "Personal Access Token da DigitalOcean", pbKey: "Porkbun API Key", pbSecret: "Porkbun Secret API Key",
+      shareTitle: "Prefere que outra pessoa faça?", shareSub: "Mande este link para quem cuida do seu site. Ele mostra o passo a passo exato e não dá acesso à sua conta (vale 7 dias).",
+      wa: "Mandar no WhatsApp", manual: "Fazer eu mesmo no painel do domínio",
+      found: "Registro encontrado. Ativando o cadeado de segurança (alguns minutos)…",
+      watching: "O NovaMail confere sozinho a cada poucos minutos e te avisa por e-mail quando o site estiver no ar. Pode fechar esta tela.",
+      live: "Seu site já está no ar neste endereço, com cadeado.",
+      waMsg: (d: string, u: string) => `Olá! Pode ligar o endereço ${d} ao site da minha newsletter? É só criar 1 registro no DNS, está tudo explicado aqui: ${u}`,
+    }
+  : {
+      hint: "Use an address you own, like news.yourbrand.com or www.yourbrand.com. NovaMail finds where your domain is and connects it for you. The security padlock is issued automatically.",
+      where: (n: string) => `Your domain is at ${n}.`,
+      autoTitle: "Connect automatically (recommended)",
+      autoSub: (n: string) => `Paste an access key from ${n} and NovaMail sets everything up. The key is used once and never stored.`,
+      getKey: "How to create the key", autoBtn: "Connect my domain now",
+      cf: "Cloudflare API token with Zone → DNS → Edit", gdKey: "GoDaddy API Key (Production)", gdSecret: "GoDaddy API Secret",
+      hs: "Hostinger API key (hPanel → Profile → API)", dop: "DigitalOcean Personal Access Token", pbKey: "Porkbun API Key", pbSecret: "Porkbun Secret API Key",
+      shareTitle: "Rather have someone else do it?", shareSub: "Send this link to whoever manages your website. It shows the exact steps and gives no access to your account (valid 7 days).",
+      wa: "Send on WhatsApp", manual: "Do it myself in my domain panel",
+      found: "Record found. Issuing the security padlock (a few minutes)…",
+      watching: "NovaMail checks by itself every few minutes and e-mails you when the website is live. You can close this screen.",
+      live: "Your website is live on this address, with a padlock.",
+      waMsg: (d: string, u: string) => `Hi! Could you point ${d} to my newsletter website? It's just 1 DNS record, everything is explained here: ${u}`,
+    };
+
 function DomainCard({ pub, saasReady }: { pub: any; saasReady: boolean }) {
   const qc = useQueryClient();
   const [domain, setDomain] = useState("");
-  const [dns, setDns] = useState<any[] | null>(null);
-  const done = (r: any) => (setDns(r.dns ?? null), qc.invalidateQueries({ queryKey: ["publications"] }));
-  const connect = useMutation({ mutationFn: () => api(`/publications/${pub.id}/domain`, { body: { domain } }), onSuccess: done });
-  const verify = useMutation({ mutationFn: () => api(`/publications/${pub.id}/domain/verify`, { method: "POST" }), onSuccess: done });
-  const remove = useMutation({ mutationFn: () => api(`/publications/${pub.id}/domain`, { method: "DELETE" }), onSuccess: () => (setDns(null), qc.invalidateQueries({ queryKey: ["publications"] })) });
-  const records = dns ?? (pub.custom_domain ? [{ type: "CNAME", name: pub.custom_domain, value: "sites.novaemail.online" }] : []);
+  const [k1, setK1] = useState("");
+  const [k2, setK2] = useState("");
+  const connected = !!pub.custom_domain;
+  const live = pub.domain_status === "active";
+  // While waiting, refresh by itself (the server also checks every 5 minutes and e-mails the owner).
+  const st = useQuery({ queryKey: ["pub-domain", pub.id, pub.custom_domain], queryFn: () => api(`/publications/${pub.id}/domain`), enabled: connected, refetchInterval: (q) => ((q.state.data as any)?.domain_status === "active" ? false : 20000) });
+  const s = st.data?.setup;
+  const status = st.data?.domain_status ?? pub.domain_status;
+  useEffect(() => {
+    if (st.data && st.data.domain_status !== pub.domain_status) qc.invalidateQueries({ queryKey: ["publications"] });
+  }, [st.data?.domain_status, pub.domain_status, qc, st.data]);
+  const refresh = () => (qc.invalidateQueries({ queryKey: ["publications"] }), qc.invalidateQueries({ queryKey: ["pub-domain", pub.id] }));
+  const connect = useMutation({ mutationFn: () => api(`/publications/${pub.id}/domain`, { body: { domain } }), onSuccess: refresh });
+  const verify = useMutation({ mutationFn: () => api(`/publications/${pub.id}/domain/verify`, { method: "POST" }), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: () => api(`/publications/${pub.id}/domain`, { method: "DELETE" }), onSuccess: refresh });
+  const pv = s?.provider;
+  const auto = useMutation({
+    mutationFn: () =>
+      api(`/publications/${pub.id}/domain/autoconfig`, {
+        body: pv.id === "godaddy" ? { provider: "godaddy", api_key: k1, api_secret: k2 } : pv.id === "porkbun" ? { provider: "porkbun", api_key: k1, secret_api_key: k2 } : { provider: pv.id, api_token: k1 },
+      }),
+    onSuccess: () => (setK1(""), setK2(""), refresh()),
+  });
+  const two = pv?.id === "godaddy" || pv?.id === "porkbun";
+  const steps: string[] = (pt ? pv?.steps_pt : pv?.steps_en) ?? [];
+  const badge = live ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" : status === "failed" ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300";
   return (
     <Card title={<span className="flex items-center gap-2"><Globe size={15} /> {L.domain}</span>}>
-      <p className="mb-4 text-sm text-zinc-500">{L.domHint}</p>
-      {!pub.custom_domain ? (
-        <form className="flex flex-wrap gap-2" onSubmit={(e) => (e.preventDefault(), connect.mutate())}>
-          <Input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder={L.domPh} className="!w-72" required />
-          <Button disabled={connect.isPending}>{L.connect}</Button>
-        </form>
+      {!connected ? (
+        <>
+          <p className="mb-4 text-sm text-zinc-500">{D.hint}</p>
+          <form className="flex flex-wrap gap-2" onSubmit={(e) => (e.preventDefault(), connect.mutate())}>
+            <Input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder={L.domPh} className="!w-72" required />
+            <Button disabled={connect.isPending}>{connect.isPending ? "…" : L.connect}</Button>
+          </form>
+        </>
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-mono text-sm font-semibold">{pub.custom_domain}</span>
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${pub.domain_status === "active" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" : pub.domain_status === "failed" ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"}`}>{(L as any)[pub.domain_status ?? "pending"] ?? pub.domain_status}</span>
+            {live ? <a href={`https://${pub.custom_domain}`} target="_blank" rel="noreferrer" className="font-mono text-sm font-semibold underline-offset-2 hover:underline">{pub.custom_domain}</a> : <span className="font-mono text-sm font-semibold">{pub.custom_domain}</span>}
+            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${badge}`}>{(L as any)[status ?? "pending"] ?? status}</span>
             <div className="ml-auto flex gap-2">
-              {pub.domain_status !== "active" && <Button variant="ghost" disabled={verify.isPending} onClick={() => verify.mutate()}>{L.verify}</Button>}
+              {!live && <Button variant="ghost" disabled={verify.isPending} onClick={() => verify.mutate()}>{L.verify}</Button>}
               <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>{L.disconnect}</Button>
             </div>
           </div>
-          {pub.domain_error && <p className="text-xs text-red-600">{pub.domain_error}</p>}
+          {live && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">✓ {D.live}</p>}
           {!saasReady && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{L.awaiting}</p>}
-          {pub.domain_status !== "active" && (
-            <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-50 text-zinc-500 dark:bg-zinc-900"><tr><th className="px-3 py-2">{pt ? "Tipo" : "Type"}</th><th className="px-3 py-2">{pt ? "Nome" : "Name"}</th><th className="px-3 py-2">{pt ? "Valor" : "Value"}</th></tr></thead>
-                <tbody>{records.map((r: any) => <tr key={r.name} className="border-t border-zinc-100 dark:border-zinc-800"><td className="px-3 py-2 font-mono">{r.type}</td><td className="px-3 py-2 font-mono">{r.name}</td><td className="px-3 py-2 font-mono">{r.value} <CopyButton value={r.value} label={false} /></td></tr>)}</tbody>
-              </table>
-            </div>
+          {!live && (
+            <>
+              {s?.propagated ? <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">{D.found}</p> : pv && <p className="text-sm text-zinc-600 dark:text-zinc-300">{D.where(pv.name)}</p>}
+              {pub.domain_error && !s?.propagated && <p className="text-xs text-zinc-500">{pub.domain_error}</p>}
+
+              {pv?.autoconfig && !s?.propagated && (
+                <div className="rounded-xl border border-zinc-900 p-4 dark:border-zinc-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">{D.autoTitle}</h3>
+                    {pv.token_url && <a href={pv.token_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium underline">{D.getKey} <ExternalLink size={11} /></a>}
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-500">{D.autoSub(pv.name)}</p>
+                  <form className="mt-3 space-y-2" onSubmit={(e) => (e.preventDefault(), auto.mutate())}>
+                    {two ? (
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <Input required type="password" autoComplete="off" value={k1} onChange={(e) => setK1(e.target.value)} placeholder={pv.id === "godaddy" ? D.gdKey : D.pbKey} />
+                        <Input required type="password" autoComplete="off" value={k2} onChange={(e) => setK2(e.target.value)} placeholder={pv.id === "godaddy" ? D.gdSecret : D.pbSecret} />
+                      </div>
+                    ) : (
+                      <Input required type="password" autoComplete="off" value={k1} onChange={(e) => setK1(e.target.value)} placeholder={pv.id === "cloudflare" ? D.cf : pv.id === "hostinger" ? D.hs : D.dop} />
+                    )}
+                    <Button disabled={auto.isPending}>{auto.isPending ? "…" : D.autoBtn}</Button>
+                  </form>
+                  {auto.data?.conflict && <p className="mt-2 text-xs text-red-600">{auto.data.conflict}</p>}
+                  <ErrorText error={auto.error} />
+                </div>
+              )}
+
+              {s?.share_url && !s?.propagated && (
+                <div className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+                  <h3 className="text-sm font-semibold">{D.shareTitle}</h3>
+                  <p className="mt-1 text-xs text-zinc-500">{D.shareSub}</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <a href={`https://wa.me/?text=${encodeURIComponent(D.waMsg(pub.custom_domain, s.share_url))}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">{D.wa}</a>
+                    <CopyButton value={s.share_url} />
+                  </div>
+                </div>
+              )}
+
+              {!s?.propagated && (
+                <details className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+                  <summary className="cursor-pointer text-sm font-semibold">{D.manual}</summary>
+                  {steps.length > 0 && <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-zinc-600 dark:text-zinc-300">{steps.map((x, i) => <li key={i}>{x}</li>)}</ol>}
+                  <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-zinc-50 text-zinc-500 dark:bg-zinc-900"><tr><th className="px-3 py-2">{pt ? "Tipo" : "Type"}</th><th className="px-3 py-2">{pt ? "Nome" : "Name"}</th><th className="px-3 py-2">{pt ? "Valor" : "Value"}</th></tr></thead>
+                      <tbody><tr className="border-t border-zinc-100 dark:border-zinc-800"><td className="px-3 py-2 font-mono">CNAME</td><td className="px-3 py-2 font-mono">{pub.custom_domain}</td><td className="px-3 py-2 font-mono">{s?.record?.value ?? "sites.novaemail.online"} <CopyButton value={s?.record?.value ?? "sites.novaemail.online"} label={false} /></td></tr></tbody>
+                    </table>
+                  </div>
+                  {pv?.id === "cloudflare" && <p className="mt-2 text-xs text-zinc-500">{pt ? "Na Cloudflare, deixe a nuvem laranja (proxy) desligada." : "On Cloudflare, keep the orange cloud (proxy) off."}</p>}
+                </details>
+              )}
+              <p className="text-xs text-zinc-500">{D.watching}</p>
+            </>
           )}
         </div>
       )}

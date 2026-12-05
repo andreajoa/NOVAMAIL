@@ -38,7 +38,7 @@ import { site } from "./site";
 import { docsHtml, openapi } from "./openapi";
 
 export { NovaDB } from "./lib/dodb";
-import { publications } from "./routes/publications";
+import { publications, refreshPendingSiteDomains } from "./routes/publications";
 import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath } from "./routes/newsletter-site";
 
 export const VERSION = "0.1.0";
@@ -267,6 +267,8 @@ export default {
     ctx.waitUntil(processScheduled(e).then((r) => r.due && console.log(JSON.stringify({ level: "info", scheduled: r }))));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 13) ctx.waitUntil(cleanupPending(e));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() % 5 === 0) ctx.waitUntil(processCarts(e).then((n) => n && console.log(JSON.stringify({ level: "info", abandoned_carts: n }))));
+    // Newsletter-website domains waiting for DNS go live (and the owner is e-mailed) without anyone clicking "Check".
+    if (new Date(_ctrl.scheduledTime).getUTCMinutes() % 5 === 2) ctx.waitUntil(refreshPendingSiteDomains(e).then((n) => n && console.log(JSON.stringify({ level: "info", site_domains_live: n }))).catch(() => null));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 7) ctx.waitUntil(processWarmups(e).then((n) => n && console.log(JSON.stringify({ level: "info", warmups: n }))));
   },
 } satisfies ExportedHandler<Env, WebhookJob>;

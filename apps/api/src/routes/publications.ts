@@ -10,6 +10,10 @@ import { ApiError, errors, zodMessage } from "../lib/http";
 import { planOf } from "../lib/plans";
 import { emailToWeb, excerpt, htmlToText, RESERVED_SLUGS, SLUG_RE, slugify, textToHtml, validHostname } from "../lib/webpost";
 import { INDEXNOW_KEY } from "../site/index";
+import { autoConfigureDns, extractRootDomain, inspectDomainDns, signDomainShareToken } from "../lib/dns-autoconfig";
+import type { DnsRecord } from "../lib/postal";
+import { layout, sendSystemEmail } from "../lib/system-mail";
+import { autoSchema } from "./domains";
 import { assertSender } from "./forms";
 
 export interface PublicationRow {
@@ -295,9 +299,104 @@ function domainState(h: CfHostname): { status: "active" | "pending" | "failed"; 
   return { status: "pending", error: errs.join("; ") || null };
 }
 
+const cnameTarget = (env: Env) => env.SITES_CNAME_TARGET ?? "sites.novaemail.online";
+const siteRecord = (env: Env, domain: string): DnsRecord => ({ record: "site", type: "CNAME", name: domain, value: cnameTarget(env), required: true });
+
 function dnsInstructions(env: Env, domain: string) {
-  const target = env.SITES_CNAME_TARGET ?? "sites.novaemail.online";
-  return [{ type: "CNAME", name: domain, value: target, note: "Point this name to NovaMail. If your DNS is on Cloudflare, leave the proxy (orange cloud) OFF." }];
+  return [{ type: "CNAME", name: domain, value: cnameTarget(env), note: "Point this name to NovaMail. If your DNS is on Cloudflare, leave the proxy (orange cloud) OFF." }];
+}
+
+/** Everything the dashboard needs to connect the domain without the customer touching DNS by hand. */
+async function domainSetup(env: Env, p: Pick<PublicationRow, "id" | "custom_domain">) {
+  if (!p.custom_domain) return null;
+  const rec = siteRecord(env, p.custom_domain);
+  const live = await inspectDomainDns(p.custom_domain, [rec]).catch(() => null);
+  const tok = await signDomainShareToken(env.ENCRYPTION_KEY, p.id);
+  const pv = live?.provider;
+  return {
+    record: { type: rec.type, name: rec.name, value: rec.value },
+    propagated: live?.live_records[`CNAME:${rec.name}`] === "propagated",
+    provider: pv ? { id: pv.id, name: pv.name, autoconfig: pv.autoconfig, token_url: pv.token_url, panel_url: pv.panel_url, steps_en: pv.steps_en, steps_pt: pv.steps_pt } : null,
+    share_url: `${(env.APP_URL ?? env.PUBLIC_URL).replace(/\/$/, "")}/d/${tok}`,
+  };
+}
+
+/**
+ * Re-checks one website domain with Cloudflare for SaaS (creates the hostname if it was saved before
+ * activation) and e-mails the owner the moment it goes live. Used by the dashboard, the share page and the cron.
+ */
+export async function refreshSiteDomain(env: Env, pubId: string): Promise<PublicationRow | null> {
+  const p = await env.DB.prepare("SELECT * FROM publications WHERE id = ?").bind(pubId).first<PublicationRow>();
+  if (!p?.custom_domain || !saasReady(env)) return p;
+  const before = p.domain_status;
+  let ref = p.domain_ref;
+  if (!ref) ref = (await cf<CfHostname>(env, "POST", "/custom_hostnames", { hostname: p.custom_domain, ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } } })).id;
+  const st = domainState(await cf<CfHostname>(env, "GET", `/custom_hostnames/${ref}`));
+  await env.DB.prepare("UPDATE publications SET domain_ref = ?, domain_status = ?, domain_error = ?, updated_at = ? WHERE id = ?").bind(ref, st.status, st.error, Date.now(), p.id).run();
+  if (st.status === "active" && before !== "active") await notifyDomainLive(env, p).catch((e) => console.log(JSON.stringify({ level: "warn", site_domain_mail: String(e) })));
+  return { ...p, domain_ref: ref, domain_status: st.status, domain_error: st.error };
+}
+
+async function notifyDomainLive(env: Env, p: PublicationRow) {
+  const acc = await env.DB.prepare("SELECT email FROM accounts WHERE id = ?").bind(p.account_id).first<{ email: string }>();
+  if (!acc?.email) return;
+  const url = `https://${p.custom_domain}`;
+  const e = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const pt = p.language === "pt-BR";
+  const subject = pt ? `Seu site já está no ar em ${p.custom_domain}` : `Your website is live at ${p.custom_domain}`;
+  const text = pt
+    ? `Pronto! O site da newsletter ${p.name} já abre no seu domínio, com cadeado de segurança:\n${url}\n\nO endereço antigo passa a levar automaticamente para o novo.`
+    : `Done! The ${p.name} newsletter website now opens on your own domain, with a security padlock:\n${url}\n\nThe old address now redirects to the new one automatically.`;
+  const html = layout({
+    preheader: subject,
+    title: subject,
+    body: `<p style="margin:0 0 14px">${pt ? `Pronto! O site da newsletter <strong>${e(p.name)}</strong> já abre no seu domínio, com cadeado de segurança:` : `Done! The <strong>${e(p.name)}</strong> newsletter website now opens on your own domain, with a security padlock:`}</p>
+<p style="margin:0 0 18px"><a href="${e(url)}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;border-radius:10px;padding:11px 18px;font-weight:600">${e(p.custom_domain!)}</a></p>
+<p style="margin:0;color:#52525b">${pt ? "O endereço antigo passa a levar automaticamente para o novo." : "The old address now redirects to the new one automatically."}</p>`,
+    footer: pt ? "Você recebeu este aviso porque conectou um domínio ao seu site no NovaMail." : "You received this because you connected a domain to your NovaMail website.",
+  });
+  await sendSystemEmail(env, acc.email, { subject, html, text }, "site-domain");
+  await pingIndexNow(env, [`${url}/`]);
+}
+
+/** Cron (every 5 min): websites whose domain is waiting for DNS go live by themselves — nobody has to click "Check". */
+export async function refreshPendingSiteDomains(env: Env, limit = 25) {
+  if (!saasReady(env)) return 0;
+  const rows = await env.DB.prepare(
+    "SELECT id FROM publications WHERE custom_domain IS NOT NULL AND domain_status IN ('pending', 'awaiting_setup') AND updated_at < ? ORDER BY updated_at LIMIT ?",
+  )
+    .bind(Date.now() - 4 * 60_000, limit)
+    .all<{ id: string }>();
+  let live = 0;
+  for (const r of rows.results) {
+    const p = await refreshSiteDomain(env, r.id).catch(() => null);
+    if (p?.domain_status === "active") live++;
+  }
+  return live;
+}
+
+/** Read-only setup page for whoever manages the customer's DNS (/d/:token, 7 days, no login). */
+export async function renderSiteDomainShare(env: Env, pubId: string, token: string, pt: boolean, checked: boolean): Promise<Response> {
+  const p = await env.DB.prepare("SELECT * FROM publications WHERE id = ?").bind(pubId).first<PublicationRow>();
+  const e = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const head = (t: string) => `<!doctype html><html lang="${pt ? "pt-BR" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${e(t)}</title><style>*{box-sizing:border-box}body{margin:0;background:#fafafa;color:#18181b;font:15px/1.6 ui-sans-serif,system-ui,-apple-system,sans-serif;padding:32px 16px}main{max-width:680px;margin:0 auto}.card{background:#fff;border:1px solid #e4e4e7;border-radius:16px;padding:22px;margin-bottom:16px}h1{font-size:23px;margin:0 0 6px;letter-spacing:-.02em}h2{font-size:16px;margin:0 0 10px}p{margin:0 0 10px;color:#52525b}table{width:100%;border-collapse:collapse;font:13px ui-monospace,Menlo,monospace}td,th{border-top:1px solid #e4e4e7;padding:9px 8px;text-align:left;word-break:break-all}th{font:600 12px system-ui;color:#71717a;border-top:0}ol{margin:0;padding-left:20px;color:#3f3f46}button{background:#18181b;color:#fff;border:0;border-radius:10px;padding:11px 18px;font:600 15px system-ui;cursor:pointer}.ok{color:#047857;font-weight:600}.wait{color:#b45309;font-weight:600}</style></head><body><main>`;
+  const html = (b: string, status = 200) => new Response(b, { status, headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } });
+  if (!p?.custom_domain) return html(`${head("NovaMail")}<div class="card"><h1>${pt ? "Link sem domínio" : "No domain on this link"}</h1><p>${pt ? "O domínio foi desconectado. Peça um novo link a quem usa o NovaMail." : "The domain was disconnected. Ask the NovaMail account owner for a new link."}</p></div></main></body></html>`, 404);
+  const s = await domainSetup(env, p);
+  const active = p.domain_status === "active";
+  const steps = (pt ? s?.provider?.steps_pt : s?.provider?.steps_en) ?? [];
+  const body = `${head(`DNS · ${p.custom_domain}`)}
+<div class="card"><h1>${pt ? `Ligar ${e(p.custom_domain)} ao site da newsletter` : `Point ${e(p.custom_domain)} to the newsletter website`}</h1>
+<p>${pt ? `Pedido feito por <strong>${e(p.name)}</strong> pelo NovaMail. Basta criar <strong>1 registro</strong> no DNS. O certificado de segurança (cadeado) é gerado sozinho.` : `Requested by <strong>${e(p.name)}</strong> via NovaMail. Just create <strong>1 DNS record</strong>. The security certificate (padlock) is issued automatically.`}</p>
+<p class="${active ? "ok" : "wait"}">${active ? (pt ? "✓ Tudo certo: o site já está no ar neste domínio." : "✓ All set: the website is live on this domain.") : s?.propagated ? (pt ? "Registro encontrado. Ativando o cadeado (alguns minutos)…" : "Record found. Issuing the padlock (a few minutes)…") : (pt ? "Aguardando o registro abaixo." : "Waiting for the record below.")}${checked && !active ? (pt ? " (verificado agora)" : " (checked just now)") : ""}</p></div>
+<div class="card"><h2>${pt ? "Registro para criar" : "Record to create"}</h2>
+<table><tr><th>${pt ? "Tipo" : "Type"}</th><th>${pt ? "Nome" : "Name"}</th><th>${pt ? "Valor / destino" : "Value / target"}</th></tr><tr><td>CNAME</td><td>${e(p.custom_domain)}</td><td>${e(s?.record.value)}</td></tr></table>
+<p style="margin-top:10px;font-size:13px">${pt ? "Se o DNS estiver na Cloudflare, deixe a nuvem laranja (proxy) DESLIGADA. Se o painel pedir só o nome curto, use" : "If the DNS is on Cloudflare, keep the orange cloud (proxy) OFF. If the panel asks for the short name only, use"} <code>${e(p.custom_domain.slice(0, -(extractRootDomain(p.custom_domain).length + 1)) || "@")}</code>.</p></div>
+${steps.length ? `<div class="card"><h2>${e(s?.provider?.name)}</h2><ol>${steps.map((x) => `<li>${e(x)}</li>`).join("")}</ol></div>` : ""}
+<form method="post" action="/d/${encodeURIComponent(token)}/verify"><button type="submit">${pt ? "Já criei, verificar agora" : "Done, check now"}</button></form>
+<p style="margin-top:14px;font-size:12px">${pt ? "O NovaMail também verifica sozinho a cada 5 minutos." : "NovaMail also checks automatically every 5 minutes."}</p>
+</main></body></html>`;
+  return html(body);
 }
 
 // ---------------- routes ----------------
@@ -446,6 +545,12 @@ publications.post("/:id/domain", async (c) => {
   if (!validHostname(domain)) throw errors.validation("Use a domain you own, like news.yourbrand.com.");
   const taken = await c.env.DB.prepare("SELECT id FROM publications WHERE custom_domain = ? AND id != ?").bind(domain, cur.id).first();
   if (taken) throw errors.conflict("This domain is already connected to another newsletter website.");
+  // The main domain (brand.com) can only point elsewhere on providers with CNAME flattening (Cloudflare).
+  const rootDomain = extractRootDomain(domain);
+  if (domain === rootDomain) {
+    const pv = (await inspectDomainDns(domain).catch(() => null))?.provider;
+    if (pv?.id !== "cloudflare") throw errors.validation(`Use a sub-address like www.${rootDomain} or news.${rootDomain}: most providers don't let the main domain point to another service.`);
+  }
   if (cur.domain_ref && saasReady(c.env)) await cf(c.env, "DELETE", `/custom_hostnames/${cur.domain_ref}`).catch(() => null);
   let ref: string | null = null;
   let status = "awaiting_setup";
@@ -458,19 +563,42 @@ publications.post("/:id/domain", async (c) => {
     error = st.error;
   }
   await c.env.DB.prepare("UPDATE publications SET custom_domain = ?, domain_ref = ?, domain_status = ?, domain_error = ?, updated_at = ? WHERE id = ?").bind(domain, ref, status, error, Date.now(), cur.id).run();
-  return c.json({ ...toPublic(c.env, await ownPub(c.env, cur.id, p.accountId)), dns: dnsInstructions(c.env, domain) });
+  return c.json({ ...toPublic(c.env, await ownPub(c.env, cur.id, p.accountId)), dns: dnsInstructions(c.env, domain), setup: await domainSetup(c.env, { id: cur.id, custom_domain: domain }) });
+});
+
+/** Domain status + live DNS check + detected provider (the dashboard polls this while waiting). */
+publications.get("/:id/domain", async (c) => {
+  const p = c.get("principal");
+  let cur = await ownPub(c.env, c.req.param("id"), p.accountId);
+  if (cur.custom_domain && cur.domain_status !== "active" && saasReady(c.env)) cur = (await refreshSiteDomain(c.env, cur.id).catch(() => null)) ?? cur;
+  return c.json({ ...toPublic(c.env, cur), dns: cur.custom_domain ? dnsInstructions(c.env, cur.custom_domain) : [], setup: await domainSetup(c.env, cur) });
+});
+
+/** 1-click: creates the CNAME at the customer's DNS provider with a key they paste once (used in memory, never stored). */
+publications.post("/:id/domain/autoconfig", async (c) => {
+  const p = c.get("principal");
+  const cur = await ownPub(c.env, c.req.param("id"), p.accountId);
+  if (!cur.custom_domain) throw errors.validation("Connect a domain first.");
+  const body = autoSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) throw errors.validation(zodMessage(body.error));
+  const configured = await autoConfigureDns(body.data, cur.custom_domain, [siteRecord(c.env, cur.custom_domain)]);
+  const kept = configured.results.some((r) => r.status === "kept_existing");
+  const fresh = saasReady(c.env) ? ((await refreshSiteDomain(c.env, cur.id).catch(() => null)) ?? cur) : cur;
+  return c.json({
+    ...toPublic(c.env, fresh),
+    autoconfig: configured,
+    conflict: kept ? `${cur.custom_domain} already points to another service. Remove that record (or pick another address, like news.${extractRootDomain(cur.custom_domain)}) and try again.` : null,
+    setup: await domainSetup(c.env, fresh),
+  });
 });
 
 publications.post("/:id/domain/verify", async (c) => {
   const p = c.get("principal");
   const cur = await ownPub(c.env, c.req.param("id"), p.accountId);
   if (!cur.custom_domain) throw errors.validation("Connect a domain first.");
-  if (!saasReady(c.env)) return c.json({ ...toPublic(c.env, cur), dns: dnsInstructions(c.env, cur.custom_domain) });
-  let ref = cur.domain_ref;
-  if (!ref) ref = (await cf<CfHostname>(c.env, "POST", "/custom_hostnames", { hostname: cur.custom_domain, ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } } })).id;
-  const st = domainState(await cf<CfHostname>(c.env, "GET", `/custom_hostnames/${ref}`));
-  await c.env.DB.prepare("UPDATE publications SET domain_ref = ?, domain_status = ?, domain_error = ?, updated_at = ? WHERE id = ?").bind(ref, st.status, st.error, Date.now(), cur.id).run();
-  return c.json({ ...toPublic(c.env, await ownPub(c.env, cur.id, p.accountId)), dns: dnsInstructions(c.env, cur.custom_domain) });
+  if (!saasReady(c.env)) return c.json({ ...toPublic(c.env, cur), dns: dnsInstructions(c.env, cur.custom_domain), setup: await domainSetup(c.env, cur) });
+  const fresh = (await refreshSiteDomain(c.env, cur.id)) ?? cur;
+  return c.json({ ...toPublic(c.env, fresh), dns: dnsInstructions(c.env, cur.custom_domain), setup: await domainSetup(c.env, fresh) });
 });
 
 publications.delete("/:id/domain", async (c) => {

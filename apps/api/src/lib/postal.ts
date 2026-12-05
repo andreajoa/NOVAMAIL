@@ -96,7 +96,7 @@ export const postalAdmin = {
 };
 
 export interface DnsRecord {
-  record: "verification" | "spf" | "dkim" | "return_path" | "dmarc" | "mx";
+  record: "verification" | "spf" | "dkim" | "return_path" | "dmarc" | "mx" | "site";
   type: "TXT" | "CNAME" | "MX";
   name: string;
   value: string;

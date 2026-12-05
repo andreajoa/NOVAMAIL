@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { prefixedId, randomToken } from "../lib/crypto";
+import { refreshSiteDomain, renderSiteDomainShare } from "./publications";
 import {
   autoConfigureDns,
   cleanDomainInput,
@@ -155,7 +156,7 @@ domains.post("/:id/share", async (c) => {
   return c.json({ object: "domain_share", id: r.id, name: r.name, url: `${base}/d/${tok}`, expires_days: 7 });
 });
 
-const autoSchema = z.discriminatedUnion("provider", [
+export const autoSchema = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("cloudflare"), api_token: z.string().trim().min(10).max(200) }),
   z.object({ provider: z.literal("godaddy"), api_key: z.string().trim().min(8).max(200), api_secret: z.string().trim().min(8).max(200) }),
   z.object({ provider: z.literal("hostinger"), api_token: z.string().trim().min(10).max(300) }),
@@ -268,6 +269,11 @@ publicDomains.get("/:token/zonefile", async (c) => {
 
 publicDomains.post("/:token/verify", async (c) => {
   const tok = c.req.param("token");
+  const sharedId = await verifyDomainShareToken(c.env.ENCRYPTION_KEY, tok);
+  if (sharedId?.startsWith("pub_")) {
+    await refreshSiteDomain(c.env, sharedId).catch(() => null);
+    return c.redirect(`/d/${encodeURIComponent(tok)}?checked=1`, 303);
+  }
   const d = await resolveSharedDomain(c.env, tok);
   if (!d) return c.text("Link expired or invalid.", 404);
   await runVerify(c, d.account_id, d.id).catch(() => null);
@@ -276,6 +282,11 @@ publicDomains.post("/:token/verify", async (c) => {
 
 publicDomains.get("/:token", async (c) => {
   const tok = c.req.param("token");
+  const sharedId = await verifyDomainShareToken(c.env.ENCRYPTION_KEY, tok);
+  if (sharedId?.startsWith("pub_")) {
+    const ptLang = c.req.query("lang") === "pt" || (!c.req.query("lang") && /^pt/i.test(c.req.header("accept-language") ?? ""));
+    return renderSiteDomainShare(c.env, sharedId, tok, ptLang, c.req.query("checked") === "1");
+  }
   const d = await resolveSharedDomain(c.env, tok);
   const nonce = randomToken(12);
   const pt = c.req.query("lang") === "pt" || (!c.req.query("lang") && /^pt/i.test(c.req.header("accept-language") ?? ""));
