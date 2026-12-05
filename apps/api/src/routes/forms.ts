@@ -1,6 +1,7 @@
 // Signup forms: embeddable inline form, popup (delay/scroll/exit-intent) and hosted landing
 // page — with bot protection (honeypot, time-trap, rate limits), double opt-in, custom CRM fields,
 // lead magnet delivery, funnel triggers, and consent proof.
+import { needsBadge } from "../lib/branding";
 import { DEFAULT_FORM, escHtml, formCss, formHtml, type CustomFormField, type FormConfig } from "@novamail/email";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -172,7 +173,7 @@ publicForms.get("/:id{frm_[A-Za-z0-9_-]+}", async (c) => {
   const nonce = randomToken(12);
   if (!f) return htmlResponse(pageShell("Form not available", `<div class="box"><h1>Form not available</h1><p>This form is paused or no longer exists.</p></div>`, nonce), nonce, 404);
   await c.env.DB.prepare("UPDATE forms SET views = views + 1 WHERE id = ?").bind(f.id).run();
-  const body = `${formHtml(f.cfg, { action: `/f/${f.id}/submit`, branding: f.plan === "free" })}<script nonce="${nonce}">${CLIENT_JS}NM.bind(document.querySelector('.nm-card'),${JSON.stringify(`/f/${f.id}/submit`)},${JSON.stringify({ success: f.cfg.success, redirect: f.cfg.redirect_url ?? null, lead_magnet: !f.double_optin ? (f.cfg.lead_magnet_url ?? null) : null })});</script>`;
+  const body = `${formHtml(f.cfg, { action: `/f/${f.id}/submit`, branding: needsBadge(f.plan) })}<script nonce="${nonce}">${CLIENT_JS}NM.bind(document.querySelector('.nm-card'),${JSON.stringify(`/f/${f.id}/submit`)},${JSON.stringify({ success: f.cfg.success, redirect: f.cfg.redirect_url ?? null, lead_magnet: !f.double_optin ? (f.cfg.lead_magnet_url ?? null) : null })});</script>`;
   return htmlResponse(pageShell(f.cfg.title, body, nonce, formCss(f.cfg)), nonce);
 });
 
@@ -189,7 +190,7 @@ publicForms.get("/:id{frm_[A-Za-z0-9_-]+}/card", async (c) => {
       redirect: f.cfg.redirect_url ?? null,
       lead_magnet: !f.double_optin ? (f.cfg.lead_magnet_url ?? null) : null,
       css: formCss(f.cfg),
-      html: formHtml(f.cfg, { action: `${c.env.PUBLIC_URL}/f/${f.id}/submit`, closable: popup, branding: f.plan === "free" }),
+      html: formHtml(f.cfg, { action: `${c.env.PUBLIC_URL}/f/${f.id}/submit`, closable: popup, branding: needsBadge(f.plan) }),
     },
     200,
     { "cache-control": "public, max-age=60" },

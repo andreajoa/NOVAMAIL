@@ -20,16 +20,18 @@ export interface Plan {
   priceUsd: number; // monthly list price shown in the dashboard (Stripe holds the real price)
   unlimited?: boolean; // André's own brands only
   canSend: boolean;
+  /** "Powered by NovaMail" footer on emails, forms and pop-ups is removed only on the top plan (André, 05/12/2026). */
+  whiteLabel: boolean;
 }
 
 export const PLANS: Record<PlanId, Plan> = {
   // No subscription yet: set up everything, send nothing.
-  free: { id: "free", label: "No plan", monthly: 0, daily: 0, hourly: 0, domains: 1, ipPool: "shared", priceUsd: 0, canSend: false },
-  starter: { id: "starter", label: "Starter", monthly: 10_000, daily: 2_000, hourly: 1_000, domains: 3, ipPool: "trusted", priceUsd: 12, canSend: true },
-  pro: { id: "pro", label: "Pro", monthly: 30_000, daily: 10_000, hourly: 2_000, domains: 10, ipPool: "trusted", priceUsd: 25, canSend: true },
-  scale: { id: "scale", label: "Scale", monthly: 100_000, daily: 30_000, hourly: 10_000, domains: 100, ipPool: "trusted", priceUsd: 79, canSend: true },
+  free: { id: "free", label: "No plan", monthly: 0, daily: 0, hourly: 0, domains: 1, ipPool: "shared", priceUsd: 0, canSend: false, whiteLabel: false },
+  starter: { id: "starter", label: "Starter", monthly: 10_000, daily: 2_000, hourly: 1_000, domains: 3, ipPool: "trusted", priceUsd: 12, canSend: true, whiteLabel: false },
+  pro: { id: "pro", label: "Pro", monthly: 30_000, daily: 10_000, hourly: 2_000, domains: 10, ipPool: "trusted", priceUsd: 25, canSend: true, whiteLabel: false },
+  scale: { id: "scale", label: "Scale", monthly: 100_000, daily: 30_000, hourly: 10_000, domains: 100, ipPool: "trusted", priceUsd: 79, canSend: true, whiteLabel: true },
   // André's own brands (Gilberto, AMB, Atenza, Trilha, FlowNexa, NexaCloud): no plan limits at all.
-  internal: { id: "internal", label: "Internal", monthly: 0, daily: 0, hourly: 0, domains: 100_000, ipPool: "trusted", priceUsd: 0, unlimited: true, canSend: true },
+  internal: { id: "internal", label: "Internal", monthly: 0, daily: 0, hourly: 0, domains: 100_000, ipPool: "trusted", priceUsd: 0, unlimited: true, canSend: true, whiteLabel: true },
 };
 
 export const isUnlimited = (p: Plan) => !!p.unlimited;

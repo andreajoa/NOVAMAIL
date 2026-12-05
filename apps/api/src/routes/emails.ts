@@ -1,4 +1,5 @@
 // Resend-compatible email API: existing `resend` SDKs work by changing only the base URL.
+import { brand } from "../lib/branding";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv, Env, Principal } from "../env";
@@ -122,14 +123,16 @@ export async function sendOne(env: Env, p: Principal, body: SendBody, idemKey: s
   await assertQuota(env.DB, acc.id, acc.plan, count);
 
   const id = opts.deliverId ?? uuidv7();
+  // "Powered by NovaMail" on Starter/Pro, added after tracking so it never counts as a customer click.
+  const branded = brand({ html: body.html && opts.track ? await addTracking(env, body.html, id) : body.html, text: body.text }, acc.plan, acc.id);
   const input: PostalSendInput = {
     from: body.from,
     to,
     cc,
     bcc,
     subject: body.subject,
-    html: body.html && opts.track ? await addTracking(env, body.html, id) : body.html,
-    text: body.text,
+    html: branded.html,
+    text: branded.text,
     replyTo: body.reply_to?.join(", "),
     tag: body.tags?.find((t) => t.name === "category")?.value,
     // Feedback-ID lets Gmail Postmaster Tools report spam rates per sender/category.

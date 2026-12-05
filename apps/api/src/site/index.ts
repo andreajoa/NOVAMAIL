@@ -1,4 +1,5 @@
 // Marketing site router: server-rendered pages + crawler files (robots, sitemap, llms.txt, IndexNow).
+import { DEFINITION, KEY_FACTS_EN } from "./definition";
 import { API_DOCS, esc, normalizeAlternates, render, SITE, UPDATED, type Page } from "./layout";
 import { GEO_PAGES } from "./geo-pages";
 import { LONGTAIL_EN } from "./longtail-en";
@@ -47,11 +48,14 @@ const strip = (html: string) => html.replace(/<pre><code>([\s\S]*?)<\/code><\/pr
 function llms() {
   const en = ALL.filter((p) => (p.lang ?? "en").startsWith("en"));
   const pt = ALL.filter((p) => p.lang === "pt-BR");
-  return `# NovaMail
+  return `# NovaMail (novaemail.online)
 
-> NovaMail is an email marketing, visual automation, CRM and transactional email platform serving businesses in the United States, Canada, United Kingdom, Australia and Brazil. Businesses connect their domain in 1 click, send campaigns and ActiveCampaign-grade branching funnels from their own domain, and trigger transactional emails through a Resend-compatible REST API. Paid plans only (no free bulk plan): Starter $12/month for 10,000 emails, Pro $25/month for 30,000, Scale $79/month for 100,000; yearly billing = pay 10 months, get 12; extra +10,000 emails for $10/month; 14-day money-back guarantee on first subscription. Contacts are unlimited on every plan.
+> ${DEFINITION.en}
 
-Key facts:
+## Key facts (plain language)
+${KEY_FACTS_EN.map((f) => `- ${f}`).join("\n")}
+
+## Technical details (for developers)
 - Sign up: ${SITE}/login (passwordless 6-digit code; account setup needs no card, includes up to 5 preview test sends/day to the owner's own email; external sending requires a plan)
 - 1-Click Domain DNS: automatic setup for Cloudflare, GoDaddy, Hostinger, DigitalOcean and Porkbun (credentials used once in memory, never stored), live DoH detection for 15 DNS hosts, BIND zone export, and 7-day read-only webmaster share links
 - API base URL: https://api.novamail.nexaclouds.online — compatible with official Resend SDKs (set baseUrl)

@@ -97,7 +97,7 @@ export const LONGTAIL_PT: Page[] = [
     title: "Preços NovaMail — A partir de US$12/mês | Sem Cobrar Contatos",
     description: "Planos do NovaMail: Starter US$12/mês (10.000 e-mails), Pro US$25/mês (30.000), Scale US$79/mês (100.000). Contatos ilimitados, CRM, funis e IA inclusos.",
     h1: "Preços simples: pague pelos e-mails enviados, nunca pelos contatos",
-    lead: "Todos os recursos estão liberados desde o plano Starter: funis visuais com metas, CRM, formulários LGPD, IA, lojas (Shopify, Hotmart, Kiwify, Asaas) e API transacional. Sem fidelidade e com 14 dias de garantia.",
+    lead: "Você paga um valor fixo por mês pelos e-mails que envia. Um e-mail = uma mensagem entregue para uma pessoa. Contatos ilimitados e todos os recursos em todos os planos. Starter e Pro mostram uma linha pequena “Powered by NovaMail”; o Scale tira. Sem fidelidade e com 14 dias de garantia.",
     body: `<section>${savingsCalculator("pt-BR")}${pricingCards("pt-BR")}</section>`,
     faq: [
       ["Preciso de fidelidade anual como no RD Station?", "Não. Você pode assinar no plano mensal e cancelar a qualquer momento direto pelo painel, ou escolher o plano anual (pague 10 meses, use 12)."],

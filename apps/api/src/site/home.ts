@@ -1,8 +1,10 @@
-// Home page: high-converting monochrome B&W narrative answering every buyer objection
-// (1-click domain setup for non-technical users, ActiveCampaign-grade automation + CRM,
-// store revenue attribution, cost savings calculator, 5 self-test previews/day, 14-day guarantee).
-// Animations & interactive tabs are 100% CSS-only (CSP-safe, zero external JS).
-import { API_DOCS, esc } from "./layout";
+// Home page in plain language (André, 05/12/2026): anyone who lands here must understand in
+// seconds WHAT NovaMail is, WHO it is for, WHAT they get, HOW it is charged and HOW MUCH it costs.
+// No jargon in the main text (no DKIM/RFC/MCP/"contact tax"); technical detail lives on deeper pages.
+// The same plain definition is used in llms.txt and JSON-LD so AI assistants describe it correctly.
+import { esc } from "./layout";
+import { PLANS } from "../lib/plans";
+import { DEFINITION } from "./definition";
 import { pricingCards, savingsCalculator } from "./pricing";
 
 export const HOME_CSS = `
@@ -89,6 +91,13 @@ ul.ticks{list-style:none;padding:0;margin:0;display:grid;gap:11px}ul.ticks li{pa
 .seals{display:flex;flex-wrap:wrap;gap:12px}.seal{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:14px 16px;font-weight:600}.seal i{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--fg);color:var(--bg);font-style:normal;font-size:13px}
 .final{text-align:center;padding:88px 0 40px}.final h2{margin-left:auto;margin-right:auto}.final .sub{margin-left:auto;margin-right:auto}.final .cta{justify-content:center}
 .reveal{opacity:1}
+.def{font-size:clamp(19px,2.4vw,23px);line-height:1.55;max-width:860px;margin:0 0 26px;color:var(--fg)}
+.cards{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.cards>div{border:1px solid var(--line);border-radius:16px;padding:22px;background:var(--card);min-width:0}
+.cards h3{margin:0 0 8px;font-size:18px;letter-spacing:-.01em}.cards p{margin:0;color:var(--mut)}.cards .ic{font-size:24px;line-height:1;margin-bottom:12px;display:block}
+.tbl{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.tbl table{width:100%;border-collapse:collapse;min-width:620px;font-size:15px}.tbl th,.tbl td{text-align:left;padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:top}.tbl tr:last-child td{border-bottom:0}.tbl th{font-size:13px;color:var(--mut);font-weight:650}.tbl td.nm{font-weight:700;background:var(--accent-soft)}
+.example{border-left:4px solid var(--fg);padding:14px 18px;background:var(--card);border-radius:0 12px 12px 0;margin:18px 0 26px;font-size:16.5px}
+.nots{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.nots span{border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:14px;background:var(--card)}
 @supports (animation-timeline: view()){.reveal{animation:rise linear both;animation-timeline:view();animation-range:entry 5% cover 28%}}
 @keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
 @keyframes pop{from{opacity:0;transform:scale(.85) translateY(10px)}to{opacity:1;transform:none}}
@@ -152,150 +161,41 @@ pre{position:relative;overflow:hidden}pre::after{content:"";position:absolute;le
 @media(prefers-reduced-motion:reduce){.world{transform:rotateX(-12deg) rotateY(-18deg)!important}*,*::before,*::after{animation:none!important}.in,.cc-tags span,.cc-tl li{opacity:1;transform:none}.cc-score i{width:88%}.ed-can .drop{display:none}}
 `;
 
-function productShowcase(en: boolean) {
-  return `<div class="tabs-box" role="region" aria-label="${en ? "Interactive product tour" : "Tour interativo do produto"}">
-  <input type="radio" name="nm-tb" id="tb-dns" checked>
-  <input type="radio" name="nm-tb" id="tb-fn">
-  <input type="radio" name="nm-tb" id="tb-ed">
-  <input type="radio" name="nm-tb" id="tb-crm">
-  <input type="radio" name="nm-tb" id="tb-ec">
-  <div class="tab-nav">
-    <label for="tb-dns">${en ? "1. 1-Click Domain DNS" : "1. Domínio em 1 Clique"}</label>
-    <label for="tb-fn">${en ? "2. Visual Funnels & Goals" : "2. Funis Visuais e Metas"}</label>
-    <label for="tb-ed">${en ? "3. Editor, AI & 30 Templates" : "3. Editor, IA e 30 Modelos"}</label>
-    <label for="tb-crm">${en ? "4. CRM, Site Pixel & Deals" : "4. CRM, Pixel do Site e Vendas"}</label>
-    <label for="tb-ec">${en ? "5. Shopify, Stripe & Hotmart" : "5. Shopify, Stripe, Hotmart e Kiwify"}</label>
-  </div>
-
-  <div class="tab-pane tp-dns">
-    <div>
-      <h3 style="margin:0 0 10px;font-size:24px">${en ? "Connect your domain in 1 click — zero DNS headaches" : "Conecte seu domínio em 1 clique — sem dor de cabeça com DNS"}</h3>
-      <p style="margin:0 0 16px">${en ? "Just type your website URL. NovaMail isolates sending on mail.yourbrand.com (so your Google Workspace or Microsoft 365 inbox is never touched), detects where your domain is hosted and configures SPF, 2048-bit DKIM and DMARC automatically." : "Digite apenas o endereço do seu site. O NovaMail isola os disparos em mail.suamarca.com (sem tocar no seu Google Workspace ou Microsoft 365), detecta onde o domínio está hospedado e publica SPF, DKIM 2048 bits e DMARC sozinho."}</p>
-      <ul class="ticks">
-        <li><strong>${en ? "1-Click Auto-Setup" : "Configuração automática em 1 clique"}</strong> — ${en ? "Cloudflare, GoDaddy, Hostinger, DigitalOcean & Porkbun (token used once in memory, never saved)." : "Cloudflare, GoDaddy, Hostinger, DigitalOcean e Porkbun (token usado só em memória, nunca salvo)."}</li>
-        <li><strong>${en ? "15 DNS hosts detected live" : "15 provedores detectados na hora"}</strong> — ${en ? "Namecheap, Squarespace, Wix, Route53, Registro.br, Locaweb, HostGator & BIND zone import." : "Registro.br, Hostinger, Cloudflare, GoDaddy, Locaweb, HostGator, Wix e arquivo BIND."}</li>
-        <li><strong>${en ? "Send to my webmaster" : "Link mágico no WhatsApp"}</strong> — ${en ? "1-click read-only setup link you can forward on WhatsApp or Slack without sharing account access." : "Gere um link somente leitura de 7 dias para mandar ao técnico no WhatsApp sem dar senha."}</li>
-      </ul>
-    </div>
-    <div class="mock-win" aria-hidden="true">
-      <div class="mock-bar"><span><b>mail.yourstore.com</b> · Cloudflare DNS detected</span><span class="mock-pill">✓ Verified in 18s</span></div>
-      <div class="mock-row"><div><b>DKIM 2048-bit</b><br><span style="font-size:12px;color:var(--mut)">3× CNAME · cryptographic signature</span></div><code>✓ Active</code></div>
-      <div class="mock-row"><div><b>SPF + Bounce Envelope</b><br><span style="font-size:12px;color:var(--mut)">Isolated subdomain · Gmail inbox safe</span></div><code>✓ Aligned</code></div>
-      <div class="mock-row"><div><b>DMARC + RFC 8058 Unsubscribe</b><br><span style="font-size:12px;color:var(--mut)">Bulk sender compliance</span></div><code>✓ Active</code></div>
-      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><span class="mock-pill">${en ? "⚡ 1-Click Cloudflare Applied" : "⚡ 1 Clique Cloudflare Aplicado"}</span><span style="font-size:12px;color:var(--mut);padding:3px 6px">${en ? "or Share WhatsApp Setup Link →" : "ou Enviar link por WhatsApp →"}</span></div>
-    </div>
-  </div>
-
-  <div class="tab-pane tp-fn">
-    <div>
-      <h3 style="margin:0 0 10px;font-size:24px">${en ? "ActiveCampaign-grade automations — without the complexity" : "Automações do nível do ActiveCampaign — simples de montar"}</h3>
-      <p style="margin:0 0 16px">${en ? "Describe your goal in plain words and let AI build the funnel, or drag nodes onto the visual canvas. Contacts can re-enter on repeat orders and exit the instant they buy." : "Descreva seu objetivo em uma frase para a IA montar o funil completo, ou arraste os blocos no quadro visual. O cliente pode reentrar em novas compras e sai na hora em que paga."}</p>
-      <ul class="ticks">
-        <li><strong>${en ? "7 smart triggers" : "7 gatilhos inteligentes"}</strong> — ${en ? "Joined list, Tag added, Form submitted, Order paid, Visited URL (/pricing), Deal stage or API." : "Entrou na lista, Etiqueta, Formulário, Pedido pago, Visitou URL (/precos), Etapa do negócio ou API."}</li>
-        <li><strong>${en ? "Re-entry + Conversion Goals" : "Reentrada + Meta de saída automática"}</strong> — ${en ? "Stop sending cart-recovery reminders the second tag 'purchased' hits." : "Para de cobrar carrinho/Pix no exato segundo em que a etiqueta 'purchased' entra."}</li>
-        <li><strong>${en ? "Yes/No, 50/50 Split, CRM & Webhooks" : "Sim/Não, Split A/B, CRM e Webhooks"}</strong> — ${en ? "Wait for business hours, split traffic, auto-create sales deals, send SMS/WhatsApp or POST to any HTTPS webhook." : "Espere horário comercial, divida caminhos A/B, crie negócios no CRM, envie SMS/WhatsApp ou chame qualquer webhook."}</li>
-      </ul>
-    </div>
-    <div class="mock-win" aria-hidden="true">
-      <div class="mock-bar"><span><b>${en ? "Abandoned Cart + VIP Split" : "Recuperação de Carrinho / Pix"}</b></span><span class="mock-pill">${en ? "Goal: purchased" : "Meta: purchased"}</span></div>
-      <div class="mock-row"><span>1. ${en ? "Trigger: Tag 'cart-abandoned' (Re-entry ON)" : "Gatilho: Etiqueta 'cart-abandoned' (Reentrada ON)"}</span><code>Active</code></div>
-      <div class="mock-row"><span>2. ${en ? "Wait 1 hour · Business hours Mon–Fri" : "Esperar 1 hora · Horário comercial"}</span><code>9am–6pm</code></div>
-      <div class="branch-grid">
-        <div class="branch-card"><b>${en ? "YES · Score ≥ 60 (Hot)" : "SIM · Engajamento ≥ 60"}</b><span>${en ? "Send personal check-in + Create CRM Deal" : "Envia oferta VIP + Cria negócio no CRM"}</span></div>
-        <div class="branch-card"><b>${en ? "NO · Didn't click" : "NÃO · Não clicou"}</b><span>${en ? "50/50 Split: Free shipping vs 10% coupon" : "Split 50/50: Frete grátis vs Cupom 10%"}</span></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="tab-pane tp-ed">
-    <div>
-      <h3 style="margin:0 0 10px;font-size:24px">${en ? "30 ready-made templates, AI writer & conditional blocks" : "30 modelos prontos, escritor de IA e blocos condicionais"}</h3>
-      <p style="margin:0 0 16px">${en ? "Build gorgeous campaigns with your mouse, show VIP sections only to tagged buyers, and send up to 5 real preview emails/day to your own inbox before you even pick a plan." : "Monte e-mails impecáveis com o mouse, mostre blocos exclusivos só para quem tem etiqueta VIP e envie até 5 testes reais por dia para o seu próprio e-mail antes mesmo de assinar."}</p>
-      <ul class="ticks">
-        <li><strong>${en ? "Conditional content" : "Conteúdo condicional"}</strong> — ${en ? "Use {{#if tag:vip}}...{{else}}...{{/if}} and custom CRM fields like {{city}} or {{company}}." : "Use {{#if tag:vip}}...{{else}}...{{/if}} e campos do CRM como {{city}} e {{company}}."}</li>
-        <li><strong>${en ? "A/B test + Smart Send Time" : "Teste A/B + Melhor horário por contato"}</strong> — ${en ? "Test up to 4 subjects automatically and deliver at the hour each subscriber normally opens." : "Teste até 4 assuntos sozinho e entregue na hora em que cada pessoa costuma abrir."}</li>
-        <li><strong>${en ? "0–100 Spam Score & Dark Mode check" : "Nota 0–100 Anti-Spam e Modo Escuro"}</strong> — ${en ? "Catch broken links, Gmail 102 KB clipping and spam triggers before pressing Send." : "Detecte links quebrados, corte de 102 KB do Gmail e gatilhos de spam antes de enviar."}</li>
-      </ul>
-    </div>
-    <div class="mock-win" aria-hidden="true">
-      <div class="mock-bar"><span><b>${en ? "Pre-send Deliverability Check" : "Checagem antes do envio"}</b></span><span class="mock-pill">98 / 100 · Ready</span></div>
-      <div class="mock-row"><span>SPF · DKIM 2048-bit · DMARC · One-Click Unsubscribe</span><code>PASS</code></div>
-      <div class="mock-row"><span><code>{{#if tag:vip}}</code> Early 25% VIP code <code>{{else}}</code> 10% Welcome <code>{{/if}}</code></span><code>Dynamic</code></div>
-      <div class="mock-row"><span>${en ? "Gmail clipping check (34 KB of 102 KB)" : "Tamanho no Gmail (34 KB de 102 KB)"}</span><code>PASS</code></div>
-    </div>
-  </div>
-
-  <div class="tab-pane tp-crm">
-    <div>
-      <h3 style="margin:0 0 10px;font-size:24px">${en ? "Living CRM, site tracking & dynamic send-time segments" : "CRM vivo, pixel de site e segmentos calculados na hora do envio"}</h3>
-      <p style="margin:0 0 16px">${en ? "Know who opened, clicked, visited your pricing page and bought — with bot clicks filtered out and Apple Mail Privacy opens separated." : "Saiba quem abriu, clicou, visitou sua página de preços e comprou — filtrando cliques falsos de antivírus e separando aberturas automáticas da Apple."}</p>
-      <ul class="ticks">
-        <li><strong>${en ? "Live dynamic segments + tag exclusions" : "Segmentos vivos + exclusão de etiquetas"}</strong> — ${en ? "Target 'Hot leads in Toronto' and exclude 'purchased' at the exact second the campaign fires." : "Envie para um segmento vivo e exclua a etiqueta 'purchased' no minuto exato do disparo."}</li>
-        <li><strong>${en ? "Custom Form fields & Lead Magnets" : "Formulários com campos do CRM e Isca Digital"}</strong> — ${en ? "Inline forms, exit-intent popups and hosted pages that deliver PDFs/coupons and log GDPR/CASL/LGPD consent." : "Pop-ups de saída e páginas que entregam PDF/cupom na confirmação e guardam prova LGPD."}</li>
-        <li><strong>${en ? "1-Click Migration" : "Migração em 1 clique"}</strong> — ${en ? "Pull active contacts, tags and fields straight from ActiveCampaign, Mailchimp or Brevo." : "Puxe contatos ativos, etiquetas e campos direto do ActiveCampaign, Mailchimp ou Brevo."}</li>
-      </ul>
-    </div>
-    <div class="mock-win" aria-hidden="true">
-      <div class="mock-bar"><span><b>Sarah Jenkins</b> · sarah@northstar.ca</span><span class="mock-pill">● Hot · 92</span></div>
-      <div class="mock-row"><span>${en ? "Visited page" : "Visitou página"} <code>/pricing</code> (Site Pixel)</span><code>2m ago</code></div>
-      <div class="mock-row"><span>${en ? "Clicked campaign (bot-verified human click)" : "Clicou na campanha (clique humano verificado)"}</span><code>1d ago</code></div>
-      <div class="mock-row"><span>${en ? "Deal moved → Proposal Sent ($2,400)" : "Negócio movido → Proposta Enviada (R$ 4.800)"}</span><code>Pipeline</code></div>
-    </div>
-  </div>
-
-  <div class="tab-pane tp-ec">
-    <div>
-      <h3 style="margin:0 0 10px;font-size:24px">${en ? "Native revenue attribution for stores, SaaS & creators" : "Vendas atribuídas na Shopify, WooCommerce, Stripe, Hotmart, Kiwify e Asaas"}</h3>
-      <p style="margin:0 0 16px">${en ? "Connect your checkout in two minutes. NovaMail recovers abandoned carts, unpaid Pix and pending invoices, inserts real store products into emails and shows exact revenue per campaign." : "Conecte seu checkout em dois minutos. O NovaMail recupera carrinhos, Pix gerados e boletos vencendo, puxa fotos de produtos para o e-mail e mostra quanto cada campanha faturou."}</p>
-      <ul class="ticks">
-        <li><strong>Shopify &amp; WooCommerce</strong> — ${en ? "Signed order, checkout and product sync with {{cart_items_html}} merge blocks." : "Sincronização assinada de pedidos, checkouts e produtos com bloco {{cart_items_html}}."}</li>
-        <li><strong>Stripe, Hotmart, Kiwify &amp; Asaas</strong> — ${en ? "Auto-tag pending checkouts/Pix/invoices and remove recovery tags the moment payment clears." : "Etiqueta Pix/boleto pendente na hora e encerra a cobrança assim que o pagamento aprova."}</li>
-        <li><strong>Resend-compatible API + Claude/Codex MCP</strong> — ${en ? "Send transactional receipts from the same domain and let AI agents draft campaigns safely." : "Dispare recibos transacionais pelo mesmo domínio e use agentes de IA via MCP."}</li>
-      </ul>
-    </div>
-    <div class="mock-win" aria-hidden="true">
-      <div class="mock-bar"><span><b>${en ? "Attributed Store Revenue (30 days)" : "Receita atribuída (últimos 30 dias)"}</b></span><span class="mock-pill">+38.4% ROI</span></div>
-      <div class="mock-row"><span><b>Abandoned Cart Funnel</b> · 412 orders recovered</span><code>$28,490</code></div>
-      <div class="mock-row"><span><b>Friday VIP Drop</b> · Dynamic segment (-purchased)</span><code>$14,220</code></div>
-      <div class="mock-row"><span><b>Welcome 3-Step Series</b> · Form lead magnet</span><code>$9,180</code></div>
-    </div>
-  </div>
-</div>`;
-}
-
 export function home(lang: "en" | "pt-BR") {
   const en = lang === "en";
-  const words = en ? ["sales", "repeat customers", "loyal fans", "revenue"] : ["vendas", "clientes fiéis", "recompra", "faturamento"];
+  const n = (v: number) => v.toLocaleString(en ? "en-US" : "pt-BR");
+  const { starter, pro, scale } = PLANS;
+  const words = en ? ["sell more", "win them back", "recover sales"] : ["venda mais", "fidelize", "recupere vendas"];
   const title: [string, string, string] = en
-    ? ["Turn your customer list into ", "sales", " — with emails that reach the inbox."]
-    : ["Transforme sua lista de clientes em ", "vendas", " — com e-mails que chegam na caixa de entrada."];
+    ? ["Send emails to your customers and ", "sell more", "."]
+    : ["Mande e-mails para seus clientes e ", "venda mais", "."];
   const mails: [string, string][] = en
     ? [
         ["Your Store", "20% off ends tonight, Ana"],
-        ["Your Store", "Welcome aboard — here's your gift"],
+        ["Your Store", "Welcome! Here's your gift"],
         ["Your Store", "You left something in your cart"],
         ["Your Store", "Order #4821 confirmed"],
       ]
     : [
         ["Sua Loja", "20% OFF termina hoje, Ana"],
-        ["Sua Loja", "Boas-vindas — seu presente chegou"],
-        ["Sua Loja", "Seu Pix / carrinho ainda está reservado"],
+        ["Sua Loja", "Boas-vindas! Seu presente chegou"],
+        ["Sua Loja", "Você esqueceu algo no carrinho"],
         ["Sua Loja", "Pedido #4821 confirmado"],
       ];
 
   const heroHtml = `<div class="hero-dark"><section class="h-grid">
 <div>
-  <div class="eyebrow in"><i></i>${esc(en ? "Email marketing + Automations + CRM · from $12/mo · Unlimited contacts" : "E-mail marketing + Automações + CRM · a partir de US$12/mês · Contatos ilimitados")}</div>
+  <div class="eyebrow in"><i></i>${esc(en ? "Email marketing for businesses · from $12/month · unlimited contacts" : "E-mail marketing para empresas · a partir de US$12/mês · contatos ilimitados")}</div>
   <h1 class="h-title in d1">${esc(title[0])}<em><span class="tw" data-words='${esc(JSON.stringify(words))}'>${esc(title[1])}</span></em>${esc(title[2])}</h1>
   <p class="h-lead in d2">${esc(
     en
-      ? "Connect your domain in 1 click, import from ActiveCampaign or Mailchimp in 60 seconds, and run visual funnels, CRM, store recovery and transactional API emails — paying only for emails sent, never for list size."
-      : "Conecte seu domínio em 1 clique, migre do RD Station, ActiveCampaign ou Mailchimp em 60 segundos e rode funis visuais, CRM, recuperação de loja/Pix e API transacional — pagando só pelos e-mails enviados, nunca pelo tamanho da lista.",
+      ? "NovaMail sends your newsletters, promotions and automatic emails (like “you forgot something in your cart”) from your own company address. You pay a fixed price for the emails you send each month. Your contact list can be any size."
+      : "O NovaMail envia suas newsletters, promoções e e-mails automáticos (como “você esqueceu algo no carrinho”) com o endereço da sua empresa. Você paga um valor fixo pelos e-mails que envia no mês. Sua lista de contatos pode ter qualquer tamanho.",
   )}</p>
-  <div class="cta in d3"><a class="btn" href="/login">${esc(en ? "Create account & test in my inbox →" : "Criar conta e testar no meu e-mail →")}</a><a class="btn g" href="#pricing">${esc(en ? "Calculate your savings" : "Calcular minha economia")}</a></div>
+  <div class="cta in d3"><a class="btn" href="/login">${esc(en ? "Create my account →" : "Criar minha conta →")}</a><a class="btn g" href="#pricing">${esc(en ? "See prices" : "Ver preços")}</a></div>
   <div class="h-proof in d4">${(en
-    ? ["1-click domain DNS setup", "Unlimited contacts on all plans", "5 test previews/day before paying", "14-day money-back guarantee"]
-    : ["Domínio configurado em 1 clique", "Contatos ilimitados em todo plano", "5 envios de teste/dia antes de pagar", "Garantia de reembolso de 14 dias"]
+    ? ["From $12/month", "Unlimited contacts", "Cancel anytime", "14-day money-back guarantee"]
+    : ["A partir de US$12/mês", "Contatos ilimitados", "Cancele quando quiser", "14 dias de garantia"]
   )
     .map((p) => `<span>${esc(p)}</span>`)
     .join("")}</div>
@@ -307,100 +207,157 @@ export function home(lang: "en" | "pt-BR") {
 </div></div>
 </section>
 <div class="trust-bar">
-  <small>${esc(en ? "Powering campaigns, automations & transactional receipts in production across US, CA, UK, AU & BR" : "Rodando campanhas, funis e e-mails transacionais em produção nos EUA, Canadá, Reino Unido, Austrália e Brasil")}</small>
+  <small>${esc(en ? "Used every day by these businesses" : "Usado todos os dias por estas empresas")}</small>
   <div class="trust-logos">
-    <span>AMB Boutique <i>E-commerce</i></span>
-    <span>Trilha Aprova <i>EdTech</i></span>
-    <span>FlowNexa <i>SaaS</i></span>
-    <span>Atenza <i>AI Ops</i></span>
-    <span>Gilberto Souza <i>Publishing</i></span>
-    <span>NexaCloud <i>Cloud</i></span>
+    <span>AMB Boutique <i>${en ? "Online store" : "Loja virtual"}</i></span>
+    <span>Trilha Aprova <i>${en ? "Education" : "Educação"}</i></span>
+    <span>FlowNexa <i>${en ? "Software" : "Software"}</i></span>
+    <span>Atenza <i>${en ? "Software" : "Software"}</i></span>
+    <span>Gilberto Souza <i>${en ? "Author" : "Autor"}</i></span>
+    <span>NexaCloud <i>${en ? "Hosting" : "Hospedagem"}</i></span>
   </div>
 </div></div>`;
 
-  const steps: [string, string][] = en
+  const card = (ic: string, h: string, p: string) => `<div><span class="ic" aria-hidden="true">${ic}</span><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`;
+
+  const who = en
     ? [
-        ["Create your account & preview", "Sign in with a 6-digit email code. Send up to 5 real [TEST] previews/day to your own inbox right away."],
-        ["Connect your domain in 1 click", "Paste your website URL. Auto-configure Cloudflare, GoDaddy, Hostinger, DigitalOcean or Porkbun in 1 click — or share a WhatsApp link with your webmaster."],
-        ["1-click migrate or upload CSV", "Pull active contacts, tags and custom fields straight from ActiveCampaign, Mailchimp or Brevo, or drop a spreadsheet."],
-        ["Launch campaigns & funnels", "Pick from 30 templates or ask AI to build a multi-step funnel with conversion goals. Subscribe from $12/mo when ready."],
+        ["🛍️", "Online stores", "Send promotions and new arrivals, remind people about the cart they left behind, and see how much each email sold. Works with Shopify and WooCommerce."],
+        ["🏪", "Small businesses and service providers", "Clinics, schools, agencies, consultants, restaurants: keep in touch with your clients and send news and offers without hiring anyone."],
+        ["✍️", "Creators and newsletter writers", "Send your newsletter to any number of readers. Your bill doesn't go up just because your list got bigger."],
+        ["💻", "Apps and software companies", "Send welcome emails, receipts and password-reset emails from your system, and your marketing emails, all in one place."],
       ]
     : [
-        ["Crie a conta e teste na sua caixa", "Entre com código de 6 dígitos no e-mail. Envie até 5 prévias reais [TEST]/dia para o seu próprio e-mail na hora."],
-        ["Conecte seu domínio em 1 clique", "Digite o site da sua empresa. Configure Cloudflare, GoDaddy, Hostinger, DigitalOcean ou Porkbun em 1 clique — ou mande o link pronto no WhatsApp do técnico."],
-        ["Migre em 1 clique ou suba CSV", "Puxe contatos ativos, etiquetas e campos do ActiveCampaign, Mailchimp ou Brevo, ou cole sua planilha."],
-        ["Ative campanhas e funis", "Escolha entre 30 modelos ou peça para a IA montar um funil completo com meta de compra. Assine a partir de US$12/mês."],
+        ["🛍️", "Lojas virtuais", "Mande promoções e lançamentos, lembre o cliente do carrinho que ficou para trás e veja quanto cada e-mail vendeu. Funciona com Shopify, WooCommerce, Hotmart, Kiwify e Stripe."],
+        ["🏪", "Pequenas empresas e prestadores de serviço", "Clínicas, escolas, agências, consultores, restaurantes: fale com seus clientes e mande novidades e ofertas sem contratar ninguém."],
+        ["✍️", "Criadores e autores de newsletter", "Mande sua newsletter para quantos leitores quiser. Sua conta não fica mais cara só porque a lista cresceu."],
+        ["💻", "Aplicativos e empresas de software", "Mande e-mails de boas-vindas, recibos e redefinição de senha pelo seu sistema, junto com o e-mail marketing, tudo num lugar só."],
       ];
 
-  const seals = en
-    ? ["SPF + Isolated Subdomain", "DKIM 2048-bit", "DMARC Alignment", "RFC 8058 1-Click Unsubscribe", "Bot-Click Filtering", "CASL · GDPR · PECR · Spam Act · LGPD"]
-    : ["SPF + Subdomínio Isolado", "DKIM 2048 bits", "Alinhamento DMARC", "Descadastro em 1 Clique (RFC 8058)", "Filtro de Cliques de Robôs", "LGPD · GDPR · CASL · CAN-SPAM"];
+  const get = en
+    ? [
+        ["🎨", "30 ready-made email designs", "Pick a design, change the text and pictures with your mouse. No designer needed."],
+        ["📣", "Send to everyone in one click", "Write once, pick who receives it and press send, now or at the time you choose."],
+        ["⚙️", "Emails that send themselves", "Set them up once: welcome email, “you left your cart”, “we miss you”. NovaMail sends them at the right moment."],
+        ["👀", "See who is interested", "Know who opened, who clicked and who bought. Each contact gets a hot, warm or cold label."],
+        ["📝", "Sign-up forms and pop-ups", "Put a form on your website or a page of its own so new people can join your list."],
+        ["🛒", "Connect your store", "Shopify, WooCommerce, Stripe, Hotmart and Kiwify. Recover carts and see how much each email made."],
+        ["🏷️", "Your own address", "Emails go out as you@yourcompany.com. We set up the technical part for you in 1 click."],
+        ["📥", "Built to land in the inbox", "We remove addresses that bounce and people who unsubscribed, and we don't accept spammers."],
+        ["🤖", "AI that writes for you", "Tell it what you want (“3 emails to welcome new customers”) and it writes and sets them up."],
+        ["📦", "Bring your contacts", "Import from Mailchimp, ActiveCampaign or Brevo in 1 click, or upload a spreadsheet."],
+      ]
+    : [
+        ["🎨", "30 modelos de e-mail prontos", "Escolha um modelo e troque textos e fotos com o mouse. Não precisa de designer."],
+        ["📣", "Envie para todos em 1 clique", "Escreva uma vez, escolha quem recebe e clique em enviar, agora ou no horário que você marcar."],
+        ["⚙️", "E-mails que se enviam sozinhos", "Configure uma vez: boas-vindas, “você esqueceu o carrinho”, “sentimos sua falta”. O NovaMail envia na hora certa."],
+        ["👀", "Veja quem está interessado", "Saiba quem abriu, quem clicou e quem comprou. Cada contato ganha uma etiqueta de quente, morno ou frio."],
+        ["📝", "Formulários e pop-ups de cadastro", "Coloque um formulário no seu site ou numa página própria para novas pessoas entrarem na sua lista."],
+        ["🛒", "Conecte sua loja", "Shopify, WooCommerce, Stripe, Hotmart e Kiwify. Recupere carrinhos e Pix e veja quanto cada e-mail vendeu."],
+        ["🏷️", "Seu próprio endereço", "Os e-mails saem como voce@suaempresa.com. A parte técnica nós configuramos para você em 1 clique."],
+        ["📥", "Feito para cair na caixa de entrada", "Tiramos da lista quem devolve e-mail e quem pediu para sair, e não aceitamos spammers."],
+        ["🤖", "Inteligência artificial que escreve", "Diga o que quer (“3 e-mails de boas-vindas para novos clientes”) e ela escreve e deixa tudo pronto."],
+        ["📦", "Traga seus contatos", "Importe do Mailchimp, ActiveCampaign ou Brevo em 1 clique, ou suba uma planilha."],
+      ];
+
+  const steps: [string, string][] = en
+    ? [
+        ["Create your account", "Type your email and the 6-digit code we send you. No password needed."],
+        ["Connect your company address", "Type your website address. NovaMail sets up the rest in 1 click (or sends a ready link to whoever looks after your website)."],
+        ["Add your contacts", "Upload a spreadsheet or import from the tool you use today."],
+        ["Choose a plan and send", "Pick a design, write your message and send. Plans from $12/month."],
+      ]
+    : [
+        ["Crie sua conta", "Digite seu e-mail e o código de 6 números que mandamos. Sem senha."],
+        ["Conecte o endereço da sua empresa", "Digite o endereço do seu site. O NovaMail configura o resto em 1 clique (ou manda um link pronto para quem cuida do seu site)."],
+        ["Coloque seus contatos", "Suba uma planilha ou importe da ferramenta que você usa hoje."],
+        ["Escolha um plano e envie", "Escolha um modelo, escreva a mensagem e envie. Planos a partir de US$12/mês."],
+      ];
+
+  const planRow = (p: typeof starter, who: string) =>
+    `<tr><td><strong>${p.label}</strong></td><td>${en ? `$${p.priceUsd}/month` : `US$${p.priceUsd}/mês`}</td><td>${n(p.monthly)}</td><td>${esc(who)}</td><td>${esc(p.whiteLabel ? (en ? "No — 100% your brand" : "Não — 100% sua marca") : en ? "Yes, a small line at the bottom" : "Sim, uma linha pequena no rodapé")}</td></tr>`;
 
   const body = `
-<section class="story reveal" id="tour">
-  <p class="k">${esc(en ? "Everything buyers ask before switching" : "Tudo o que você precisa em uma única plataforma")}</p>
-  <h2>${esc(en ? "Built so anyone can launch in 5 minutes — with power you never outgrow." : "Simples para qualquer leigo começar em 5 minutos — completo para nunca ficar pequeno.")}</h2>
-  <p class="sub">${esc(en ? "Most tools force an ugly choice: easy tools lack real automations and CRM, while enterprise tools charge $300+/month and require an IT team. NovaMail gives you both on every plan." : "A maioria das ferramentas força uma escolha ruim: as fáceis não têm funil de verdade nem CRM, e as avançadas cobram caro por contato e exigem técnico. O NovaMail entrega os dois em todos os planos.")}</p>
-  ${productShowcase(en)}
+<section class="story reveal" id="what">
+  <p class="k">${esc(en ? "What is NovaMail?" : "O que é o NovaMail?")}</p>
+  <h2>${esc(en ? "A simple tool to email your customers from your own company address." : "Uma ferramenta simples para mandar e-mails aos seus clientes com o endereço da sua empresa.")}</h2>
+  <p class="def">${esc(en ? DEFINITION.en : DEFINITION.pt)}</p>
+  <div class="cards">${(en
+    ? [
+        ["📰", "Newsletters and promotions", "News, offers, launches and coupons for your whole list or just part of it."],
+        ["⏱️", "Automatic emails", "Welcome, abandoned cart, unpaid order, “we miss you”: they go out on their own."],
+        ["🧾", "Order and account emails", "Order confirmations, receipts and password resets sent by your website or app."],
+      ]
+    : [
+        ["📰", "Newsletters e promoções", "Novidades, ofertas, lançamentos e cupons para toda a lista ou só uma parte dela."],
+        ["⏱️", "E-mails automáticos", "Boas-vindas, carrinho abandonado, Pix não pago, “sentimos sua falta”: saem sozinhos."],
+        ["🧾", "E-mails de pedido e de conta", "Confirmação de pedido, recibo e redefinição de senha enviados pelo seu site ou aplicativo."],
+      ]
+  )
+    .map(([i, h, p]) => card(i!, h!, p!))
+    .join("")}</div>
+</section>
+
+<section class="story reveal" id="who">
+  <p class="k">${esc(en ? "Who is it for?" : "Para quem é?")}</p>
+  <h2>${esc(en ? "For any business that wants to sell more to the people who already know it." : "Para qualquer negócio que quer vender mais para quem já conhece a marca.")}</h2>
+  <div class="cards">${who.map(([i, h, p]) => card(i!, h!, p!)).join("")}</div>
+</section>
+
+<section class="story reveal" id="features">
+  <p class="k">${esc(en ? "What you get" : "O que você recebe")}</p>
+  <h2>${esc(en ? "Everything below is included in every plan." : "Tudo isto está incluído em todos os planos.")}</h2>
+  <div class="cards">${get.map(([i, h, p]) => card(i!, h!, p!)).join("")}</div>
 </section>
 
 <section class="story reveal" id="how">
-  <p class="k">${esc(en ? "Zero-friction onboarding" : "Passo a passo sem complicação")}</p>
-  <h2>${esc(en ? "From sign-up to verified inbox delivery in four steps." : "Do cadastro ao primeiro envio na caixa principal em quatro passos.")}</h2>
-  <p class="sub">${esc(en ? "No designer, no DNS guesswork, no annual lock-in. Every feature is unlocked from day one." : "Sem designer, sem adivinhar DNS e sem fidelidade anual obrigatória. Todos os recursos liberados desde o plano inicial.")}</p>
+  <p class="k">${esc(en ? "How it works" : "Como funciona")}</p>
+  <h2>${esc(en ? "Four steps, about 10 minutes." : "Quatro passos, uns 10 minutos.")}</h2>
   <div class="steps">${steps.map(([h, p]) => `<div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join("")}</div>
 </section>
 
-<section class="story reveal">
-  <p class="k">${esc(en ? "Why businesses switch" : "Por que empresas migram para o NovaMail")}</p>
-  <h2>${esc(en ? "Stop paying the 'contact tax' for subscribers you didn't even email this week." : "Pare de pagar 'imposto por contato' por pessoas que nem receberam e-mail esta semana.")}</h2>
-  <p class="sub">${esc(en ? "ActiveCampaign, Klaviyo and Mailchimp charge by contact tier — penalizing you for growing your audience. NovaMail charges strictly for emails sent." : "ActiveCampaign, RD Station, Klaviyo e Mailchimp sobem sua mensalidade conforme a lista cresce. No NovaMail seus contatos são ilimitados e você paga só pelo volume enviado.")}</p>
-  <div class="big">
-    <div><b>$12<span style="font-size:16px;font-weight:500">${en ? "/mo" : "/mês"}</span></b><span>${en ? "Starter: 10,000 emails, 3 domains, unlimited contacts & full CRM + automations" : "Starter: 10.000 e-mails, 3 domínios, contatos ilimitados + CRM e funis completos"}</span></div>
-    <div><b>100%</b><span>${en ? "Features unlocked on every plan — no locking branching funnels or A/B tests behind 'Pro/Enterprise'" : "Recursos liberados em todos os planos — sem travar funis Sim/Não, IA ou A/B em planos caros"}</span></div>
-    <div><b>2-in-1</b><span>${en ? "Marketing campaigns + Resend-compatible transactional API sharing one domain & suppression list" : "Campanhas de marketing + API transacional compatível com Resend no mesmo domínio e plano"}</span></div>
-  </div>
+<section class="story reveal" id="pricing">
+  <p class="k">${esc(en ? "How much it costs" : "Quanto custa")}</p>
+  <h2>${esc(en ? "You pay for the emails you send. Not for the size of your list." : "Você paga pelos e-mails que envia. Não pelo tamanho da sua lista.")}</h2>
+  <p class="sub">${esc(
+    en
+      ? "Choose a plan by how many emails you send per month. One email = one message delivered to one person. Contacts are unlimited on every plan, and every feature is included."
+      : "Escolha o plano pela quantidade de e-mails que você envia no mês. Um e-mail = uma mensagem entregue para uma pessoa. Os contatos são ilimitados em todos os planos e todos os recursos estão incluídos.",
+  )}</p>
+  <div class="example">${esc(
+    en
+      ? `Example: you have 2,000 customers and send them 4 emails a month. That is 2,000 × 4 = 8,000 emails, so the Starter plan ($${starter.priceUsd}/month, ${n(starter.monthly)} emails) is enough.`
+      : `Exemplo: você tem 2.000 clientes e manda 4 e-mails por mês para eles. São 2.000 × 4 = 8.000 e-mails, então o plano Starter (US$${starter.priceUsd}/mês, ${n(starter.monthly)} e-mails) atende.`,
+  )}</div>
+  <div class="tbl"><table><thead><tr><th>${en ? "Plan" : "Plano"}</th><th>${en ? "Price" : "Preço"}</th><th>${en ? "Emails per month" : "E-mails por mês"}</th><th>${en ? "Good for" : "Bom para"}</th><th>${en ? "“Powered by NovaMail” at the bottom of your emails?" : "“Powered by NovaMail” no rodapé dos seus e-mails?"}</th></tr></thead><tbody>
+  ${planRow(starter, en ? "Up to ~2,500 contacts with 4 emails a month" : "Até ~2.500 contatos com 4 e-mails por mês")}
+  ${planRow(pro, en ? "Up to ~7,500 contacts with 4 emails a month" : "Até ~7.500 contatos com 4 e-mails por mês")}
+  ${planRow(scale, en ? "Up to ~25,000 contacts with 4 emails a month" : "Até ~25.000 contatos com 4 e-mails por mês")}
+  </tbody></table></div>
+  <div class="nots">${(en
+    ? ["✓ Charged in US dollars to your card", "✓ Yearly: pay 10 months, get 12", "✓ Need more? +10,000 emails for $10/month", "✓ No setup fee", "✓ No contract, cancel anytime", "✓ 14-day money-back guarantee"]
+    : ["✓ Cobrado em dólar (US$) no cartão", "✓ Anual: pague 10 meses e use 12", "✓ Precisa de mais? +10.000 e-mails por US$10/mês", "✓ Sem taxa de adesão", "✓ Sem fidelidade, cancele quando quiser", "✓ 14 dias de garantia de reembolso"]
+  )
+    .map((x) => `<span>${esc(x)}</span>`)
+    .join("")}</div>
+  <div style="margin-top:34px">${pricingCards(lang)}</div>
+  ${savingsCalculator(lang)}
 </section>
 
-<div class="band"><section class="story reveal w" style="padding-left:0;padding-right:0">
-  <p class="k">${esc(en ? "Deliverability & Global Compliance" : "Entregabilidade e Conformidade Global")}</p>
-  <h2>${esc(en ? "Engineered for Gmail, Outlook & Yahoo — compliant across 5 countries." : "Projetado para a caixa principal do Gmail, Outlook e Yahoo — pronto para 5 países.")}</h2>
-  <p class="sub">${esc(en ? "Paid-only sender reputation (keeps spammers off shared SES pools), automatic hard-bounce & complaint suppression, and built-in consent proof for US CAN-SPAM, Canada CASL, UK GDPR/PECR, Australia Spam Act 2003 and Brazil LGPD." : "Plataforma 100% paga (barra spammers e protege a reputação de envio), bloqueio automático de bounces/reclamações e registro de consentimento para LGPD, GDPR, CASL e CAN-SPAM.")}</p>
-  <div class="seals">${seals.map((s) => `<div class="seal"><i>✓</i>${esc(s)}</div>`).join("")}</div>
-  <p style="margin-top:18px;font-size:14.5px"><a href="${en ? "/tools/email-spam-checker" : "/pt/ferramentas/teste-spam-email"}">${esc(en ? "Try our free 0–100 Email Spam Score Checker →" : "Testar grátis nossa Calculadora 0–100 Anti-Spam →")}</a> · <a href="${en ? "/activecampaign-alternative" : "/pt/alternativa-activecampaign"}">${esc(en ? "Compare NovaMail vs ActiveCampaign →" : "Comparar NovaMail vs ActiveCampaign e RD Station →")}</a></p>
-</section></div>
-
-<section class="story reveal"><div class="two"><div>
-  <p class="k">${esc(en ? "For developers & AI agents" : "Para desenvolvedores e agentes de IA")}</p>
-  <h2>${esc(en ? "Resend-compatible REST API + Claude Code & Codex MCP." : "API REST compatível com Resend + MCP para Claude Code e Codex.")}</h2>
-  <p class="sub">${esc(en ? "Send order confirmations, OTP codes and password resets from your app by changing a single baseUrl — and let your AI coding agent build templates and funnels safely." : "Envie confirmações de pedido, códigos de acesso e notas pelo seu sistema trocando apenas a baseUrl — e conecte seu agente de IA via MCP com chave restrita.")}</p>
-  <ul class="ticks">
-    <li><strong>${esc(en ? "Drop-in Resend SDK support" : "Compatível com SDK oficial do Resend")}</strong> — ${esc(en ? "POST /emails and /emails/batch with Idempotency-Key." : "POST /emails e /emails/batch com chave de idempotência.")}</li>
-    <li><strong>${esc(en ? "Signed Standard Webhooks" : "Webhooks assinados")}</strong> — ${esc(en ? "Real-time delivered, bounced, complained, order and CRM events." : "Eventos em tempo real de entrega, bounce, pedido e CRM.")}</li>
-    <li><strong>${esc(en ? "Zapier, Make & n8n" : "Zapier, Make e n8n")}</strong> — ${esc(en ? "Instant REST hook triggers + outbound webhook nodes inside any funnel." : "Gatilhos instantâneos + nó de webhook HTTP dentro de qualquer funil.")}</li>
-  </ul>
-  <p style="margin-top:20px"><a href="${API_DOCS}">${en ? "OpenAPI 3.1 Reference" : "Documentação OpenAPI 3.1"} →</a> · <a href="/ai-agents">Claude Code &amp; Codex MCP →</a></p>
-</div>
-<pre><code>${esc(`import { Resend } from "resend";
-
-const nova = new Resend(process.env.NOVAMAIL_API_KEY, {
-  baseUrl: "https://api.novamail.nexaclouds.online",
-});
-
-await nova.emails.send({
-  from: "Your Brand <hello@mail.yourstore.com>",
-  to: "customer@example.com",
-  subject: "Your order #4821 is confirmed",
-  html: "<p>Thanks for your purchase!</p>",
-});`)}</code></pre></div></section>
-
-<section class="story reveal" id="pricing">
-  <p class="k">${esc(en ? "Transparent pricing" : "Preços transparentes")}</p>
-  <h2>${esc(en ? "Priced by emails sent — never by how many contacts you have." : "Você paga pelos e-mails enviados — nunca pelo tamanho da sua lista.")}</h2>
-  ${savingsCalculator(lang)}
-  ${pricingCards(lang)}
+<section class="story reveal" id="compare">
+  <p class="k">${esc(en ? "Why NovaMail instead of the others" : "Por que o NovaMail e não os outros")}</p>
+  <h2>${esc(en ? "The others charge more as your list grows. NovaMail doesn't." : "Os outros cobram mais conforme sua lista cresce. O NovaMail não.")}</h2>
+  <p class="sub">${esc(en ? "Approximate monthly price for a business with 10,000 contacts, based on each company's public price page (December 2026)." : "Preço mensal aproximado para uma empresa com 10.000 contatos, segundo a página de preços de cada empresa (dezembro de 2026).")}</p>
+  <div class="tbl"><table><thead><tr><th></th><th>${en ? "How the price is calculated" : "Como o preço é calculado"}</th><th>${en ? "10,000 contacts, per month" : "10.000 contatos, por mês"}</th></tr></thead><tbody>
+  <tr><td class="nm">NovaMail</td><td class="nm">${en ? "By emails sent · contacts unlimited" : "Por e-mails enviados · contatos ilimitados"}</td><td class="nm">${en ? `$${pro.priceUsd} (Pro, ${n(pro.monthly)} emails)` : `US$${pro.priceUsd} (Pro, ${n(pro.monthly)} e-mails)`}</td></tr>
+  <tr><td>ActiveCampaign</td><td>${en ? "By number of contacts" : "Pelo número de contatos"}</td><td>~$375</td></tr>
+  <tr><td>Klaviyo</td><td>${en ? "By number of contacts" : "Pelo número de contatos"}</td><td>~$175</td></tr>
+  <tr><td>beehiiv (Lite)</td><td>${en ? "By number of subscribers" : "Pelo número de assinantes"}</td><td>~$139</td></tr>
+  <tr><td>Mailchimp</td><td>${en ? "By number of contacts" : "Pelo número de contatos"}</td><td>~$135</td></tr>
+  </tbody></table></div>
+  <p style="margin-top:16px;font-size:14.5px"><a href="${en ? "/compare" : "/pt/comparar"}">${esc(en ? "See the full comparisons →" : "Ver as comparações completas →")}</a></p>
 </section>`;
 
-  const finale = `<section class="final reveal"><h2 style="font-size:clamp(30px,4.6vw,48px);letter-spacing:-.03em;line-height:1.05;max-width:760px">${esc(en ? "Connect your domain in 1 click and test in your inbox today." : "Conecte seu domínio em 1 clique e teste no seu e-mail agora.")}</h2><p class="sub" style="font-size:18px;color:var(--mut);max-width:600px">${esc(en ? "Create your account in 30 seconds, send up to 5 real preview emails/day to yourself, and activate your plan from $12/month backed by our 14-day money-back guarantee." : "Crie sua conta em 30 segundos, mande até 5 prévias reais/dia para o seu próprio e-mail e ative seu plano a partir de US$12/mês com 14 dias de garantia.")}</p><div class="cta"><a class="btn" href="/login">${esc(en ? "Get started now →" : "Começar agora →")}</a><a class="btn g" href="${en ? "/activecampaign-alternative" : "/pt/comparar"}">${esc(en ? "Compare vs ActiveCampaign" : "Comparar concorrentes")}</a></div></section>`;
+  const finale = `<section class="final reveal"><h2 style="font-size:clamp(30px,4.6vw,48px);letter-spacing:-.03em;line-height:1.05;max-width:760px">${esc(en ? "Create your account and send a test to your own inbox today." : "Crie sua conta e mande um teste para o seu próprio e-mail hoje.")}</h2><p class="sub" style="font-size:18px;color:var(--mut);max-width:600px">${esc(en ? "Signing up is free and takes 30 seconds. You can send up to 5 test emails a day to yourself before choosing a plan. Plans from $12/month, with 14 days to get your money back." : "O cadastro é grátis e leva 30 segundos. Você pode mandar até 5 e-mails de teste por dia para você mesmo antes de escolher um plano. Planos a partir de US$12/mês, com 14 dias para pedir seu dinheiro de volta.")}</p><div class="cta"><a class="btn" href="/login">${esc(en ? "Create my account →" : "Criar minha conta →")}</a><a class="btn g" href="#pricing">${esc(en ? "See prices" : "Ver preços")}</a></div></section>`;
   return { heroHtml, body, finale };
 }

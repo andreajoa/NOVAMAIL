@@ -36,6 +36,7 @@ export interface Page {
 }
 
 import { PRICING_CSS } from "./pricing";
+import { DEFINITION } from "./definition";
 
 export const isPt = (lang?: SiteLang) => lang === "pt-BR";
 
@@ -187,8 +188,10 @@ export const ORG = {
   "@type": "Organization",
   "@id": `${SITE}/#org`,
   name: "NovaMail",
+  alternateName: ["NovaMail email marketing", "novaemail.online", "Nova Email"],
   url: `${SITE}/`,
   logo: `${SITE}/icon.svg`,
+  slogan: "Email your customers from your own address. Pay for emails sent, not for contacts.",
   email: "contato@novaemail.online",
   areaServed: [
     { "@type": "Country", name: "United States", identifier: "US" },
@@ -206,23 +209,24 @@ export const ORG = {
     "SPF, DKIM and DMARC Authentication",
     "CASL, UK PECR, GDPR, Australian Spam Act and LGPD Compliance",
   ],
-  description:
-    "NovaMail is an email marketing, visual automation and CRM platform with 1-click domain setup, unlimited contacts and a Resend-compatible transactional email API.",
+  description: DEFINITION.en,
 };
 
 export const PRODUCT = {
   "@type": "SoftwareApplication",
   "@id": `${SITE}/#app`,
   name: "NovaMail",
+  alternateName: "novaemail.online",
+  description: DEFINITION.en,
   applicationCategory: "BusinessApplication",
   applicationSubCategory: "Email marketing, automation, CRM and transactional email",
   operatingSystem: "Web, REST API, MCP",
   url: `${SITE}/`,
   publisher: { "@id": `${SITE}/#org` },
   offers: [
-    { "@type": "Offer", name: "Starter", price: "12", priceCurrency: "USD", description: "10,000 emails per month, 3 domains, unlimited contacts, all features included", priceSpecification: { "@type": "UnitPriceSpecification", price: "12", priceCurrency: "USD", billingDuration: "P1M" } },
-    { "@type": "Offer", name: "Pro", price: "25", priceCurrency: "USD", description: "30,000 emails per month, 10 domains, unlimited contacts, all features included", priceSpecification: { "@type": "UnitPriceSpecification", price: "25", priceCurrency: "USD", billingDuration: "P1M" } },
-    { "@type": "Offer", name: "Scale", price: "79", priceCurrency: "USD", description: "100,000 emails per month, 100 domains, unlimited contacts, all features included", priceSpecification: { "@type": "UnitPriceSpecification", price: "79", priceCurrency: "USD", billingDuration: "P1M" } },
+    { "@type": "Offer", name: "Starter", price: "12", priceCurrency: "USD", description: "10,000 emails per month, 3 domains, unlimited contacts, all features included, small Powered by NovaMail footer", priceSpecification: { "@type": "UnitPriceSpecification", price: "12", priceCurrency: "USD", billingDuration: "P1M" } },
+    { "@type": "Offer", name: "Pro", price: "25", priceCurrency: "USD", description: "30,000 emails per month, 10 domains, unlimited contacts, all features included, small Powered by NovaMail footer", priceSpecification: { "@type": "UnitPriceSpecification", price: "25", priceCurrency: "USD", billingDuration: "P1M" } },
+    { "@type": "Offer", name: "Scale", price: "79", priceCurrency: "USD", description: "100,000 emails per month, 100 domains, unlimited contacts, all features included, no NovaMail branding", priceSpecification: { "@type": "UnitPriceSpecification", price: "79", priceCurrency: "USD", billingDuration: "P1M" } },
   ],
   featureList: [
     "1-click automatic DNS domain setup (Cloudflare, GoDaddy, Hostinger, DigitalOcean, Porkbun) plus webmaster magic link",

@@ -496,8 +496,8 @@ describe("public site (SEO/GEO)", () => {
   it("serves server-rendered, crawlable pages with structured data", async () => {
     const home = await get("/");
     expect(home.type).toContain("text/html");
-    expect(home.text).toContain('Turn your customer list into <em><span class="tw"');
-    expect(home.text).toContain(">sales</span></em>");
+    expect(home.text).toContain('Send emails to your customers and <em><span class="tw"');
+    expect(home.text).toContain(">sell more</span></em>");
     expect(home.text.match(/<h1/g)?.length).toBe(1);
     expect(home.text).toContain('"@type":"FAQPage"');
     expect(home.text).toContain('"@type":"SoftwareApplication"');
@@ -949,7 +949,7 @@ describe("signup forms + double opt-in + preference center", () => {
     const card = await call(`/f/${id}/card`);
     expect(card.body.kind).toBe("popup");
     expect(card.body.html).toContain(DEFAULT_FORM.title);
-    expect(card.body.html).not.toContain("Powered by"); // paid plan: no branding
+    expect(card.body.html).toContain("Powered by NovaMail"); // only Scale removes the badge
     const pageRes = await rawReq(`/f/${id}`);
     expect(pageRes.text).toContain(DEFAULT_FORM.title);
     expect(pageRes.headers.get("content-security-policy")).toContain("nonce-");
