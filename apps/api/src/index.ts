@@ -38,6 +38,8 @@ import { site } from "./site";
 import { docsHtml, openapi } from "./openapi";
 
 export { NovaDB } from "./lib/dodb";
+import { publications } from "./routes/publications";
+import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath } from "./routes/newsletter-site";
 
 export const VERSION = "0.1.0";
 
@@ -141,10 +143,11 @@ app.route("/emails", emails);
 
 app.route("/auth", auth);
 
-for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usage", "/me", "/billing", "/audiences", "/broadcasts", "/templates", "/media", "/funnels", "/contacts", "/people", "/segments", "/crm", "/forms", "/reports", "/team", "/stores", "/commerce", "/ai", "/tools", "/deals", "/pipelines", "/tasks", "/integrations", "/channels", "/messages"]) {
+for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usage", "/me", "/billing", "/audiences", "/broadcasts", "/templates", "/media", "/funnels", "/contacts", "/people", "/segments", "/crm", "/forms", "/reports", "/team", "/stores", "/commerce", "/ai", "/tools", "/deals", "/pipelines", "/tasks", "/integrations", "/channels", "/messages", "/publications"]) {
   app.use(path, requireApiKey, requireFullAccess);
   app.use(`${path}/*`, requireApiKey, requireFullAccess);
 }
+app.route("/publications", publications);
 app.route("/domains", domains);
 app.route("/api-keys", apiKeys);
 app.route("/webhooks", webhooks);
@@ -204,6 +207,9 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
   }
   // Old host: public pages move to the new domain (301); the dashboard, /api, /d/ and email images keep working here.
   const legacy = !!env.LEGACY_APP_HOST && url.hostname === env.LEGACY_APP_HOST;
+  if (legacy && (url.pathname === "/n" || url.pathname.startsWith("/n/"))) {
+    return new Response(null, { status: 301, headers: { location: `${env.APP_URL}${url.pathname}${url.search}`, "cache-control": "public, max-age=86400" } });
+  }
   if (legacy && !url.pathname.startsWith("/api") && !url.pathname.startsWith("/d/")) {
     const hasSession = /(?:^|;\s*)nm_session=/.test(req.headers.get("cookie") ?? "");
     if (site(req, hasSession)) {
@@ -218,6 +224,9 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
     if (url.pathname.startsWith("/d/")) {
       return app.fetch(req, withDb(env), ctx);
     }
+    // Newsletter websites hosted on our domain: /n/<slug>/...
+    if (url.pathname === "/n/sitemap.xml") return serveNewsletterSitemapIndex(withDb(env));
+    if (url.pathname.startsWith("/n/") && (req.method === "GET" || req.method === "HEAD")) return serveNewsletterPath(withDb(env), url, req);
     // Public marketing site (server-rendered for search engines and AI crawlers).
     const page = site(req, /(?:^|;\s*)nm_session=/.test(req.headers.get("cookie") ?? ""));
     if (page) {
@@ -235,6 +244,14 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
       h.set("referrer-policy", "strict-origin-when-cross-origin");
       return new Response(res.body, { status: res.status, headers: h });
     }
+  }
+  // Customers' own domains (Cloudflare for SaaS) serve their newsletter website at the root.
+  const host = url.hostname.toLowerCase();
+  const apiHost = new URL(env.PUBLIC_URL).hostname;
+  if (host !== apiHost && host !== appHost && !/(^|\.)(novaemail\.online|nexaclouds\.online|workers\.dev)$/.test(host) && host !== "localhost" && (req.method === "GET" || req.method === "HEAD")) {
+    const e = withDb(env);
+    const pub = await publicationByHost(e, host);
+    if (pub) return renderPublication(e, pub, "", url.pathname, url, req);
   }
   return app.fetch(req, withDb(env), ctx);
 }

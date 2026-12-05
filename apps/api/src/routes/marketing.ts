@@ -12,6 +12,7 @@ import { sendOne } from "./emails";
 import { onAudienceJoin } from "./funnels";
 import { applySegment, loadPeople, rulesSchema } from "./crm";
 import { emit } from "../lib/events";
+import { publishBroadcastToWeb } from "./publications";
 
 export const BATCH_SIZE = 40; // per cron tick per broadcast (subrequest budget on the free plan)
 
@@ -222,6 +223,8 @@ const bcSchema = z
     html: z.string().max(2_000_000).optional(),
     text: z.string().max(2_000_000).optional(),
     template_id: z.string().optional(),
+    /** Also publish this campaign as a web post on this newsletter website when it is sent. */
+    web_publication_id: z.string().max(64).optional(),
     // A/B test: alternative subjects (the main `subject` is variant A).
     ab: z.object({
       subjects: z.array(z.string().min(1).max(998)).min(1).max(3),
@@ -262,15 +265,16 @@ broadcasts.post("/", async (c) => {
     text ??= t.text ?? undefined;
   }
   if (!subject) throw errors.validation("subject is required (or use a template with a subject).");
+  if (b.web_publication_id && !(await c.env.DB.prepare("SELECT 1 FROM publications WHERE id = ? AND account_id = ?").bind(b.web_publication_id, p.accountId).first())) throw errors.notFound("Publication");
   const id = prefixedId("bc");
   const ab = b.ab ? { variants: [subject, ...b.ab.subjects], test_percent: b.ab.test_percent, metric: b.ab.metric, wait_hours: b.ab.wait_hours, test_size: null, winner: null, test_done_at: null } : null;
   const excludeTags = b.exclude_tags?.length ? JSON.stringify([...new Set(b.exclude_tags.map((t) => t.toLowerCase()))]) : null;
   await c.env.DB.prepare(
-    "INSERT INTO broadcasts (id, account_id, audience_id, segment_id, exclude_tags, name, from_addr, reply_to, subject, html, text, template_id, ab, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO broadcasts (id, account_id, audience_id, segment_id, exclude_tags, name, from_addr, reply_to, subject, html, text, template_id, ab, web_publication_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
   )
-    .bind(id, p.accountId, audienceId, b.segment_id ?? null, excludeTags, b.name ?? null, b.from, b.reply_to ?? null, subject, html ?? null, text ?? null, b.template_id ?? null, ab ? JSON.stringify(ab) : null, Date.now())
+    .bind(id, p.accountId, audienceId, b.segment_id ?? null, excludeTags, b.name ?? null, b.from, b.reply_to ?? null, subject, html ?? null, text ?? null, b.template_id ?? null, ab ? JSON.stringify(ab) : null, b.web_publication_id ?? null, Date.now())
     .run();
-  return c.json({ object: "broadcast", id, status: "draft", segment_id: b.segment_id ?? null, exclude_tags: b.exclude_tags ?? [] }, 201);
+  return c.json({ object: "broadcast", id, status: "draft", segment_id: b.segment_id ?? null, exclude_tags: b.exclude_tags ?? [], web_publication_id: b.web_publication_id ?? null }, 201);
 });
 
 broadcasts.get("/", async (c) => {
@@ -296,9 +300,12 @@ broadcasts.post("/:id/send", async (c) => {
   const at = o.data.send_at === undefined ? null : typeof o.data.send_at === "number" ? o.data.send_at : Date.parse(o.data.send_at);
   if (at && at > Date.now() + 60_000) {
     await c.env.DB.prepare("UPDATE broadcasts SET status = 'scheduled', send_at = ?, smart_time = ? WHERE id = ?").bind(at, o.data.smart_time ? 1 : 0, b.id).run();
+    // The web post goes live at the same moment the email goes out.
+    if (b.web_publication_id) await publishBroadcastToWeb(c.env, b.id as string, at, c.executionCtx);
     return c.json({ id: b.id, status: "scheduled", send_at: at });
   }
   await c.env.DB.prepare("UPDATE broadcasts SET status = 'sending', status_reason = NULL, smart_time = ?, started_at = COALESCE(started_at, ?) WHERE id = ?").bind(o.data.smart_time ? 1 : 0, Date.now(), b.id).run();
+  if (b.web_publication_id) await publishBroadcastToWeb(c.env, b.id as string, Date.now(), c.executionCtx);
   return c.json({ id: b.id, status: "sending" });
 });
 
@@ -329,6 +336,8 @@ broadcasts.post("/:id/cancel", async (c) => {
   const b = await own(c.env, "broadcasts", c.req.param("id"), c.get("principal").accountId);
   if (["sent", "cancelled"].includes(b.status as string)) throw errors.conflict(`Broadcast is ${b.status}.`);
   await c.env.DB.prepare("UPDATE broadcasts SET status = 'cancelled', finished_at = ? WHERE id = ?").bind(Date.now(), b.id).run();
+  // A cancelled campaign must not stay (or later appear) on the website.
+  await c.env.DB.prepare("DELETE FROM posts WHERE broadcast_id = ?").bind(b.id).run();
   return c.json({ id: b.id, status: "cancelled" });
 });
 

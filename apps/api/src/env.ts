@@ -36,6 +36,13 @@ export interface Env {
   APP_URL?: string;
   /** Old dashboard host (app.novamail.nexaclouds.online): keeps the dashboard, /api, /d/ and email images working; public pages 301 to APP_URL. */
   LEGACY_APP_HOST?: string;
+  /** Newsletter websites on customers' own domains (Cloudflare for SaaS on the APP_URL zone). */
+  CF_SAAS_TOKEN?: string;
+  /** Set in tests: never ping IndexNow. */
+  INDEXNOW_DISABLED?: string;
+  CF_SAAS_ZONE_ID?: string;
+  /** CNAME target customers point their domain to, e.g. sites.novaemail.online. */
+  SITES_CNAME_TARGET?: string;
   ASSETS?: Fetcher;
 
   // Secrets (wrangler secret put ...)

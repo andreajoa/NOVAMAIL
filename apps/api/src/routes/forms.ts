@@ -55,7 +55,7 @@ const formInput = z.object({
 interface FormRow { id: string; account_id: string; name: string; kind: string; audience_id: string; config: string; double_optin: number; status: string }
 
 /** The sender must be on a verified domain of the account (same rule as /emails). */
-async function assertSender(env: Env, accountId: string, from?: string) {
+export async function assertSender(env: Env, accountId: string, from?: string) {
   const addr = from?.match(/<([^>]+)>/)?.[1] ?? from;
   const domain = addr?.split("@")[1]?.toLowerCase();
   if (!domain) throw errors.validation("Double opt-in needs a `config.from` address on one of your verified domains.");

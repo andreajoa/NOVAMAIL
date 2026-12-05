@@ -25,6 +25,7 @@ Disallow: /login
 ${AI_BOTS.map((b) => `User-agent: ${b}\nAllow: /\nDisallow: /api/`).join("\n\n")}
 
 Sitemap: ${SITE}/sitemap.xml
+Sitemap: ${SITE}/n/sitemap.xml
 `;
 }
 
