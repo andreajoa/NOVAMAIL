@@ -6,7 +6,7 @@ import { prefixedId } from "./crypto";
 import { EXTRA_PACK, planOf, type PlanId } from "./plans";
 import { sendSystemEmail } from "./system-mail";
 
-const APP = "https://app.novamail.nexaclouds.online";
+const APP = "https://novaemail.online";
 const theme = { background: "#f4f4f5", content: "#ffffff", text: "#09090b", muted: "#71717a", accent: "#09090b", font: "System", width: 600, radius: 14 };
 const logo: Block = { id: "logo", type: "heading", text: "✉ NovaMail", size: 20 };
 const foot = (unsub = true): Block => ({ id: "foot", type: "footer", html: "NovaMail · Email marketing that reaches the inbox", unsubscribe: unsub });

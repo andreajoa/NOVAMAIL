@@ -485,11 +485,11 @@ describe("feedback loops (ARF complaints)", () => {
 });
 
 describe("public site (SEO/GEO)", () => {
-  const get = async (path: string, headers: Record<string, string> = {}) => {
+  const get = async (path: string, headers: Record<string, string> = {}, host = "https://novaemail.online") => {
     const { route } = await import("../src/index");
     const { createExecutionContext } = await import("cloudflare:test");
     const env = { ...testEnv, ASSETS: { fetch: async () => new Response("<div id=root></div>", { headers: { "content-type": "text/html" } }) } } as any;
-    const r = await route(new Request(`https://app.novamail.nexaclouds.online${path}`, { headers }), env, createExecutionContext());
+    const r = await route(new Request(`${host}${path}`, { headers }), env, createExecutionContext());
     return { status: r.status, type: r.headers.get("content-type") ?? "", csp: r.headers.get("content-security-policy") ?? "", location: r.headers.get("location"), text: await r.text() };
   };
 
@@ -502,7 +502,7 @@ describe("public site (SEO/GEO)", () => {
     expect(home.text).toContain('"@type":"FAQPage"');
     expect(home.text).toContain('"@type":"SoftwareApplication"');
     expect(home.text).toContain('hreflang="pt-BR"');
-    expect(home.text).toContain('<link rel="canonical" href="https://app.novamail.nexaclouds.online/">');
+    expect(home.text).toContain('<link rel="canonical" href="https://novaemail.online/">');
     expect(home.text).not.toContain("<script src");
     const nonce = home.csp.match(/'nonce-([^']+)'/)?.[1];
     expect(nonce).toBeTruthy();
@@ -539,6 +539,23 @@ describe("public site (SEO/GEO)", () => {
     for (const price of ["$12", "$25", "$79"]) expect(pricing.text).toContain(price);
   });
 
+  it("moves public pages from the old host to novaemail.online, keeping the dashboard, API and email images there", async () => {
+    const OLD = "https://app.novamail.nexaclouds.online";
+    for (const p of ["/", "/pricing", "/pt/", "/sitemap.xml", "/llms.txt", "/activecampaign-alternative?ref=g2"]) {
+      const r = await get(p, {}, OLD);
+      expect(r.status, p).toBe(301);
+      expect(r.location, p).toBe(`https://novaemail.online${p}`);
+    }
+    // Signed-in dashboard, SPA routes, email template images and the same-origin API stay on the old host.
+    expect((await get("/", { cookie: "nm_session=abc" }, OLD)).text).toBe("<div id=root></div>");
+    expect((await get("/login", {}, OLD)).status).toBe(200);
+    expect((await get("/tpl/hero.png", {}, OLD)).status).toBe(200);
+    expect((await get("/api/health", {}, OLD)).status).not.toBe(301);
+    const www = await get("/pricing?x=1", {}, "https://www.novaemail.online");
+    expect(www.status).toBe(301);
+    expect(www.location).toBe("https://novaemail.online/pricing?x=1");
+  });
+
   it("signed-in users get the dashboard at /", async () => {
     const r = await get("/", { cookie: "nm_session=abc" });
     expect(r.text).toBe("<div id=root></div>");
@@ -547,9 +564,9 @@ describe("public site (SEO/GEO)", () => {
   it("publishes robots, sitemap, llms.txt and the IndexNow key", async () => {
     const robots = await get("/robots.txt");
     expect(robots.text).toContain("User-agent: GPTBot");
-    expect(robots.text).toContain("Sitemap: https://app.novamail.nexaclouds.online/sitemap.xml");
+    expect(robots.text).toContain("Sitemap: https://novaemail.online/sitemap.xml");
     const sm = await get("/sitemap.xml");
-    expect(sm.text).toContain("<loc>https://app.novamail.nexaclouds.online/mailchimp-alternative</loc>");
+    expect(sm.text).toContain("<loc>https://novaemail.online/mailchimp-alternative</loc>");
     expect((await get("/llms.txt")).text).toMatch(/^# NovaMail/);
     expect((await get("/llms-full.txt")).text).toContain("SPF, DKIM and DMARC");
     const { INDEXNOW_KEY } = await import("../src/site");

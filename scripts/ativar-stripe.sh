@@ -61,4 +61,4 @@ npx wrangler secret bulk "$CONF/.stripe-secrets.json" </dev/null | grep -E "crea
 # The dedicated IP add-on is not offered on Amazon SES: drop its price secrets.
 for k in STRIPE_PRICE_DEDICATED_IP STRIPE_PRICE_DEDICATED_IP_YEAR; do echo y | npx wrangler secret delete "$k" >/dev/null 2>&1 || true; done
 rm -f "$CONF/.stripe-secrets.json"
-echo "✓ cobrança ligada: https://app.novamail.nexaclouds.online/plan"
+echo "✓ cobrança ligada: https://novaemail.online/plan"

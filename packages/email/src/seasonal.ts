@@ -1,7 +1,7 @@
 import type { Block, Design, Theme } from "./index";
 import type { TemplatePreset } from "./templates";
 
-const IMG = "https://app.novamail.nexaclouds.online/tpl";
+const IMG = "https://novaemail.online/tpl";
 const T = (p: Partial<Theme>): Theme => ({ background: "#f4f4f5", content: "#ffffff", text: "#18181b", muted: "#71717a", accent: "#18181b", font: "System", width: 600, radius: 12, ...p });
 const foot = (dark = false): Block => ({ id: "foot", type: "footer", html: `Your Store · 123 Main Street, Anytown, USA<br>${dark ? "You're receiving this because you subscribed." : "You're receiving this because you're on our list."}`, unsubscribe: true });
 const d = (preheader: string, theme: Theme, blocks: Block[]): Design => ({ version: 1, preheader, theme, blocks });

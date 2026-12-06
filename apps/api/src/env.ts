@@ -32,8 +32,10 @@ export interface Env {
   /** Temporary platform-mail bridge (Resend) until outbound port 25 is open. */
   SYSTEM_RESEND_KEY?: string;
   SYSTEM_RESEND_FROM?: string;
-  /** Dashboard origin, e.g. https://app.novamail.nexaclouds.online */
+  /** Dashboard + public site origin, e.g. https://novaemail.online */
   APP_URL?: string;
+  /** Old dashboard host (app.novamail.nexaclouds.online): keeps the dashboard, /api, /d/ and email images working; public pages 301 to APP_URL. */
+  LEGACY_APP_HOST?: string;
   ASSETS?: Fetcher;
 
   // Secrets (wrangler secret put ...)

@@ -30,7 +30,7 @@ const PALETTE: { type: Block["type"]; label: string; icon: ReactNode }[] = [
   { type: "footer", label: pt ? "Rodapé" : "Footer", icon: <Wand2 size={16} /> },
 ];
 
-const IMG = "https://app.novamail.nexaclouds.online/tpl";
+const IMG = "https://novaemail.online/tpl";
 const uid = () => Math.random().toString(36).slice(2, 9);
 function newBlock(type: Block["type"]): Block {
   const id = uid();
