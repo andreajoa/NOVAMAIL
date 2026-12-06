@@ -15,6 +15,7 @@ import type { DnsRecord } from "../lib/postal";
 import { layout, sendSystemEmail } from "../lib/system-mail";
 import { autoSchema } from "./domains";
 import { assertSender } from "./forms";
+import { renderPollsForWeb } from "../lib/growth";
 
 export interface PublicationRow {
   id: string;
@@ -125,7 +126,7 @@ export function postUrl(env: Env, p: Pick<PublicationRow, "slug" | "custom_domai
   return `${siteUrl(env, p)}/${post.kind === "page" ? "" : "p/"}${post.slug}`;
 }
 
-function toPublic(env: Env, p: PublicationRow) {
+export function toPublic(env: Env, p: PublicationRow) {
   return {
     object: "publication",
     id: p.id,
@@ -178,7 +179,7 @@ function postPublic(env: Env, pub: PublicationRow, r: PostRow, withBody = false)
   };
 }
 
-async function ownPub(env: Env, id: string, accountId: string) {
+export async function ownPub(env: Env, id: string, accountId: string) {
   const p = await env.DB.prepare("SELECT * FROM publications WHERE id = ? AND account_id = ?").bind(id, accountId).first<PublicationRow>();
   if (!p) throw errors.notFound("Publication");
   return p;
@@ -225,7 +226,7 @@ async function resolveBody(env: Env, accountId: string, b: { html?: string; text
   if (b.broadcast_id) {
     const bc = await env.DB.prepare("SELECT html, text FROM broadcasts WHERE id = ? AND account_id = ?").bind(b.broadcast_id, accountId).first<{ html: string | null; text: string | null }>();
     if (!bc) throw errors.notFound("Campaign");
-    const html = bc.html ? emailToWeb(bc.html) : textToHtml(bc.text ?? "");
+    const html = bc.html ? emailToWeb(await renderPollsForWeb(env, accountId, bc.html)) : textToHtml(bc.text ?? "");
     return { html, text: htmlToText(html) };
   }
   return null;
@@ -259,7 +260,7 @@ export async function publishBroadcastToWeb(env: Env, broadcastId: string, at = 
   if (!pub) return null;
   const existing = await env.DB.prepare("SELECT id FROM posts WHERE broadcast_id = ? AND publication_id = ?").bind(bc.id, pub.id).first<{ id: string }>();
   if (existing) return existing.id;
-  const html = bc.html ? emailToWeb(bc.html) : textToHtml(bc.text ?? "");
+  const html = bc.html ? emailToWeb(await renderPollsForWeb(env, bc.account_id, bc.html, pub.accent)) : textToHtml(bc.text ?? "");
   const title = bc.subject.replace(/\s*\{\{[^{}]*\}\}/g, "").replace(/\s+([,.!?;:])/g, "$1").replace(/\s{2,}/g, " ").replace(/^[\s,.;:]+|[\s,;:]+$/g, "") || bc.name || "Newsletter";
   const id = prefixedId("post");
   const now = Date.now();

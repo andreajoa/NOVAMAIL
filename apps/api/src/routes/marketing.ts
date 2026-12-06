@@ -2,6 +2,7 @@
 // trigger (free-plan friendly) and always carry RFC 8058 one-click unsubscribe headers.
 // Supports ActiveCampaign-style dynamic segment sends, live tag exclusions, custom CRM merge fields,
 // and conditional content blocks ({{#if tag:vip}}...{{else}}...{{/if}}).
+import { programFor, pubForAudience, referralVars, REFERRAL_TAG_RE, renderPollsForRecipient } from "../lib/growth";
 import { TAG_RE } from "@novamail/email";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -537,8 +538,26 @@ async function sendToContact(
 ) {
   const principal: Principal = { accountId: b.account_id, apiKeyId: `broadcast:${b.id}`, permission: "full", domainId: null };
   const unsub = `${env.PUBLIC_URL}/u/${await unsubscribeToken(env, ct.id)}`;
+  // Growth: one-click polls ({{poll:poll_x}}) and the subscriber's referral link ({{referral_url}} etc.).
+  let html: string | null = b.html;
+  let text: string | null = b.text;
+  const hay = `${subject}\n${html ?? ""}\n${text ?? ""}`;
+  if (/\{\{\s*poll:/.test(hay)) {
+    b.__polls ??= new Map();
+    b.__pub ??= (await pubForAudience(env, b.account_id, b.audience_id)) ?? false;
+    ({ html, text } = await renderPollsForRecipient(env, b.account_id, html, text, ct.email, b.id, b.__pub ? b.__pub.accent : undefined, b.__polls));
+  }
+  let referral: Record<string, string> = {};
+  if (REFERRAL_TAG_RE.test(hay)) {
+    b.__pub ??= (await pubForAudience(env, b.account_id, b.audience_id)) ?? false;
+    if (b.__pub) {
+      b.__program ??= (await programFor(env, b.__pub.id)) ?? false;
+      referral = await referralVars(env, b.__pub, b.__program || null, ct.email);
+    }
+  }
   const vars = {
     ...prof.vars,
+    ...referral,
     first_name: ct.first_name ?? "",
     last_name: ct.last_name ?? "",
     email: ct.email,
@@ -553,8 +572,8 @@ async function sendToContact(
       to: [ct.email],
       reply_to: b.reply_to ? [b.reply_to] : undefined,
       subject: personalize(subject, vars, prof.tags)!,
-      html: personalizeHtml(b.html, vars, prof.tags),
-      text: personalize(b.text, vars, prof.tags),
+      html: personalizeHtml(html, vars, prof.tags),
+      text: personalize(text, vars, prof.tags),
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click", Precedence: "bulk" },
       tags: [{ name: "category", value: "broadcast" }, { name: "broadcast", value: b.id.replace(/[^A-Za-z0-9_-]/g, "") }, ...extraTags],
     },

@@ -39,6 +39,8 @@ import { docsHtml, openapi } from "./openapi";
 
 export { NovaDB } from "./lib/dodb";
 import { publications, refreshPendingSiteDomains } from "./routes/publications";
+import { growthPublications, polls } from "./routes/growth";
+import { publicGrowth } from "./routes/growth-public";
 import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath } from "./routes/newsletter-site";
 
 export const VERSION = "0.1.0";
@@ -120,6 +122,7 @@ app.route("/hooks/ses", sesHooks);
 app.route("/hooks/stripe", stripeHooks);
 app.route("/u", unsubscribe);
 app.route("/f", publicForms);
+app.route("/g", publicGrowth);
 app.route("/d", publicDomains);
 app.route("/public/tools", publicTools);
 app.route("/hooks/store", storeHooks);
@@ -143,11 +146,13 @@ app.route("/emails", emails);
 
 app.route("/auth", auth);
 
-for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usage", "/me", "/billing", "/audiences", "/broadcasts", "/templates", "/media", "/funnels", "/contacts", "/people", "/segments", "/crm", "/forms", "/reports", "/team", "/stores", "/commerce", "/ai", "/tools", "/deals", "/pipelines", "/tasks", "/integrations", "/channels", "/messages", "/publications"]) {
+for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usage", "/me", "/billing", "/audiences", "/broadcasts", "/templates", "/media", "/funnels", "/contacts", "/people", "/segments", "/crm", "/forms", "/reports", "/team", "/stores", "/commerce", "/ai", "/tools", "/deals", "/pipelines", "/tasks", "/integrations", "/channels", "/messages", "/publications", "/polls"]) {
   app.use(path, requireApiKey, requireFullAccess);
   app.use(`${path}/*`, requireApiKey, requireFullAccess);
 }
 app.route("/publications", publications);
+app.route("/publications", growthPublications);
+app.route("/polls", polls);
 app.route("/domains", domains);
 app.route("/api-keys", apiKeys);
 app.route("/webhooks", webhooks);

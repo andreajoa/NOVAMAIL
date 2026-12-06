@@ -6,6 +6,8 @@ import { planOf } from "../lib/plans";
 import { excerpt } from "../lib/webpost";
 import { INDEXNOW_KEY } from "../site/index";
 import { postUrl, siteUrl, type PostRow, type PublicationRow } from "./publications";
+import { parseMilestones, programFor, referralCount } from "../lib/growth";
+import { recommendationsFor } from "./growth-public";
 
 type Pub = PublicationRow & { plan: string; account_status: string };
 
@@ -15,9 +17,9 @@ const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "
 const xml = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
 
 const L = {
-  en: { latest: "Latest editions", subscribe: "Subscribe", email: "Your email", read: "Read", older: "Older editions", newer: "Newer editions", links: "Links", home: "Home", notFound: "Page not found", notFoundText: "This page doesn't exist or was removed.", back: "Back to the newsletter", empty: "No editions published yet. Subscribe to get the first one.", more: "More editions", share: "Share", rss: "RSS", views: "views", powered: "Powered by" },
-  "pt-BR": { latest: "Últimas edições", subscribe: "Assinar", email: "Seu e-mail", read: "Ler", older: "Edições anteriores", newer: "Edições mais novas", links: "Links", home: "Início", notFound: "Página não encontrada", notFoundText: "Esta página não existe ou foi removida.", back: "Voltar para a newsletter", empty: "Nenhuma edição publicada ainda. Assine para receber a primeira.", more: "Mais edições", share: "Compartilhar", rss: "RSS", views: "visualizações", powered: "Powered by" },
-  es: { latest: "Últimas ediciones", subscribe: "Suscribirme", email: "Tu correo", read: "Leer", older: "Ediciones anteriores", newer: "Ediciones más nuevas", links: "Enlaces", home: "Inicio", notFound: "Página no encontrada", notFoundText: "Esta página no existe o fue eliminada.", back: "Volver al boletín", empty: "Aún no hay ediciones publicadas. Suscríbete para recibir la primera.", more: "Más ediciones", share: "Compartir", rss: "RSS", views: "vistas", powered: "Powered by" },
+  en: { latest: "Latest editions", subscribe: "Subscribe", email: "Your email", read: "Read", older: "Older editions", newer: "Newer editions", links: "Links", home: "Home", notFound: "Page not found", notFoundText: "This page doesn't exist or was removed.", back: "Back to the newsletter", empty: "No editions published yet. Subscribe to get the first one.", more: "More editions", share: "Share", rss: "RSS", views: "views", powered: "Powered by", invited: "A friend invited you. Subscribe below — it's free.", hubTitle: "Your referral link", hubLead: "Share your link. When a friend subscribes and confirms the e-mail, it counts for you.", referrals: (n: number) => `${n} ${n === 1 ? "referral" : "referrals"}`, unlocked: "Unlocked", left: (n: number) => `${n} to go`, recs: "Recommendations", recsLead: "Newsletters we read and recommend.", visit: "Visit", hubFor: "Progress of" },
+  "pt-BR": { latest: "Últimas edições", subscribe: "Assinar", email: "Seu e-mail", read: "Ler", older: "Edições anteriores", newer: "Edições mais novas", links: "Links", home: "Início", notFound: "Página não encontrada", notFoundText: "Esta página não existe ou foi removida.", back: "Voltar para a newsletter", empty: "Nenhuma edição publicada ainda. Assine para receber a primeira.", more: "Mais edições", share: "Compartilhar", rss: "RSS", views: "visualizações", powered: "Powered by", invited: "Um amigo convidou você. Assine abaixo — é grátis.", hubTitle: "Seu link de indicação", hubLead: "Compartilhe seu link. Quando um amigo assinar e confirmar o e-mail, conta para você.", referrals: (n: number) => `${n} ${n === 1 ? "indicação" : "indicações"}`, unlocked: "Liberado", left: (n: number) => `faltam ${n}`, recs: "Recomendações", recsLead: "Newsletters que lemos e recomendamos.", visit: "Visitar", hubFor: "Progresso de" },
+  es: { latest: "Últimas ediciones", subscribe: "Suscribirme", email: "Tu correo", read: "Leer", older: "Ediciones anteriores", newer: "Ediciones más nuevas", links: "Enlaces", home: "Inicio", notFound: "Página no encontrada", notFoundText: "Esta página no existe o fue eliminada.", back: "Volver al boletín", empty: "Aún no hay ediciones publicadas. Suscríbete para recibir la primera.", more: "Más ediciones", share: "Compartir", rss: "RSS", views: "vistas", powered: "Powered by", invited: "Un amigo te invitó. Suscríbete abajo — es gratis.", hubTitle: "Tu enlace de referencia", hubLead: "Comparte tu enlace. Cuando un amigo se suscribe y confirma el correo, cuenta para ti.", referrals: (n: number) => `${n} ${n === 1 ? "referencia" : "referencias"}`, unlocked: "Desbloqueado", left: (n: number) => `faltan ${n}`, recs: "Recomendaciones", recsLead: "Boletines que leemos y recomendamos.", visit: "Visitar", hubFor: "Progreso de" },
 } as const;
 type Lang = keyof typeof L;
 const langOf = (p: Pick<PublicationRow, "language">): Lang => (p.language in L ? (p.language as Lang) : "en");
@@ -61,7 +63,7 @@ footer.bot{border-top:1px solid var(--line);margin-top:48px}footer.bot .w{displa
 .badge{display:inline-flex;align-items:center;gap:6px}.badge b{color:var(--fg)}
 .nf{text-align:center;padding:80px 0}`;
 
-function shell(o: { pub: Pub; base: string; lang: Lang; title: string; description: string; canonical: string; body: string; image?: string | null; type?: string; jsonld?: unknown[]; noindex?: boolean; pages: { slug: string; title: string }[] }) {
+function shell(o: { pub: Pub; base: string; lang: Lang; title: string; description: string; canonical: string; body: string; image?: string | null; type?: string; jsonld?: unknown[]; noindex?: boolean; pages: { slug: string; title: string }[]; recs?: boolean }) {
   const t = L[o.lang];
   const links = JSON.parse(o.pub.links || "[]") as unknown[];
   const socials = JSON.parse(o.pub.socials || "{}") as Record<string, string>;
@@ -69,6 +71,7 @@ function shell(o: { pub: Pub; base: string; lang: Lang; title: string; descripti
     `<a href="${esc(o.base)}/">${t.home}</a>`,
     ...o.pages.map((p) => `<a href="${esc(o.base)}/${esc(p.slug)}">${esc(p.title)}</a>`),
     ...(links.length ? [`<a href="${esc(o.base)}/links">${t.links}</a>`] : []),
+    ...(o.recs ? [`<a href="${esc(o.base)}/recommendations">${t.recs}</a>`] : []),
   ].join("");
   const socialHtml = Object.entries(socials)
     .filter(([, u]) => /^https:\/\//.test(u))
@@ -88,11 +91,12 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : ""}<meta property="og:s
 <footer class="bot"><div class="w"><span>© ${new Date().getUTCFullYear()} ${esc(o.pub.name)}${socialHtml ? ` · ${socialHtml}` : ""} · <a href="${esc(o.base)}/rss.xml">${t.rss}</a></span>${badge}</div></footer></body></html>`;
 }
 
-function subscribeForm(env: Env, pub: Pub, lang: Lang) {
+function subscribeForm(env: Env, pub: Pub, lang: Lang, ref?: string | null) {
   if (!pub.form_id) return "";
   const t = L[lang];
+  const refInput = ref ? `<input type="hidden" name="ref" value="${esc(ref)}">` : "";
   const action = `${env.PUBLIC_URL.replace(/\/$/, "")}/f/${pub.form_id}/submit`;
-  return `<form class="sub" method="post" action="${esc(action)}"><label class="hp" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label><input type="hidden" name="t" value="${Date.now()}"><input type="hidden" name="page" value="${esc(siteUrl(env, pub))}"><input type="email" name="email" required maxlength="200" placeholder="${esc(t.email)}" aria-label="${esc(t.email)}" autocomplete="email"><button class="btn" type="submit">${esc(t.subscribe)}</button></form>`;
+  return `<form class="sub" method="post" action="${esc(action)}"><label class="hp" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label><input type="hidden" name="t" value="${Date.now()}"><input type="hidden" name="page" value="${esc(siteUrl(env, pub))}">${refInput}<input type="email" name="email" required maxlength="200" placeholder="${esc(t.email)}" aria-label="${esc(t.email)}" autocomplete="email"><button class="btn" type="submit">${esc(t.subscribe)}</button></form>`;
 }
 
 function headers(env: Env, extra: Record<string, string> = {}) {
@@ -143,6 +147,12 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
   const root = siteUrl(env, pub);
   const pages = await livePages(env, pub.id, now);
   const path = rest.replace(/\/+$/, "") || "/";
+  const recList = await recommendationsFor(env, pub.id).catch(() => []);
+  const recs = recList.length > 0;
+  // ?ref=<code>: someone shared their referral link. Keep the code on the sign-up forms of this visit.
+  const refParam = (url.searchParams.get("ref") ?? "").toLowerCase();
+  const ref = /^[a-z0-9]{4,16}$/.test(refParam) && (await env.DB.prepare("SELECT 1 AS x FROM referral_codes WHERE code = ? AND publication_id = ?").bind(refParam, pub.id).first()) ? refParam : null;
+  const invited = ref ? `<p class="invited" style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--soft);font-weight:600">🎁 ${esc(t.invited)}</p>` : "";
 
   if (path === "/robots.txt") return new Response(`User-agent: *\nAllow: /\n\nSitemap: ${root}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
   if (path === `/${INDEXNOW_KEY}.txt`) return new Response(INDEXNOW_KEY, { headers: { "content-type": "text/plain; charset=utf-8" } });
@@ -180,7 +190,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     const pager = `<div class="pager"><span>${page > 1 ? `<a href="${esc(base)}/${page > 2 ? `?page=${page - 1}` : ""}">← ${t.newer}</a>` : ""}</span><span>${rows.results.length > PAGE_SIZE ? `<a href="${esc(base)}/?page=${page + 1}">${t.older} →</a>` : ""}</span></div>`;
     const hero =
       page === 1
-        ? `<section class="hero">${pub.cover_url ? `<img class="cover" src="${esc(pub.cover_url)}" alt="">` : ""}<h1>${esc(pub.name)}</h1>${pub.tagline ? `<p>${esc(pub.tagline)}</p>` : ""}${subscribeForm(env, pub, lang)}</section>`
+        ? `<section class="hero">${pub.cover_url ? `<img class="cover" src="${esc(pub.cover_url)}" alt="">` : ""}<h1>${esc(pub.name)}</h1>${pub.tagline ? `<p>${esc(pub.tagline)}</p>` : ""}${invited}${subscribeForm(env, pub, lang, ref)}</section>`
         : "";
     const about = page === 1 && pub.description ? `<p style="color:var(--mut)">${esc(pub.description)}</p>` : "";
     const body = `${hero}${about}<h2 class="sec">${t.latest}</h2>${posts.length ? `<div class="list">${items}</div>` : `<p style="color:var(--mut)">${t.empty}</p>`}${pager}`;
@@ -192,6 +202,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
         base,
         lang,
         pages,
+        recs,
         body,
         title: page > 1 ? `${pub.name} · ${t.older} (${page})` : pub.tagline ? `${pub.name} — ${pub.tagline}` : pub.name,
         description: desc.slice(0, 160),
@@ -203,11 +214,43 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     );
   }
 
+  // Referral hub: the person's link, progress and rewards (private-ish: not indexed, not cached).
+  const hubMatch = path.match(/^\/r\/([a-z0-9]{4,16})$/i);
+  if (hubMatch) {
+    const code = hubMatch[1]!.toLowerCase();
+    const owner = await env.DB.prepare("SELECT email FROM referral_codes WHERE code = ? AND publication_id = ?").bind(code, pub.id).first<{ email: string }>();
+    const program = owner ? await programFor(env, pub.id) : null;
+    if (!owner || !program?.enabled) return notFound(env, pub, base, lang, pages);
+    const n = await referralCount(env, pub, owner.email);
+    const ms = parseMilestones(program.milestones);
+    const link = `${root}/?ref=${code}`;
+    const masked = owner.email.replace(/^(.)(.*)(@.*)$/, (_m, a: string, b: string, d: string) => `${a}${"•".repeat(Math.min(6, Math.max(2, b.length)))}${d}`);
+    const shareText = encodeURIComponent(`${pub.name}${pub.tagline ? ` — ${pub.tagline}` : ""}`);
+    const shareUrl = encodeURIComponent(link);
+    const steps = ms
+      .map((m) => {
+        const done = n >= m.count;
+        const pct = Math.min(100, Math.round((n / m.count) * 100));
+        return `<div class="ms" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0${done ? ";border-color:var(--acc)" : ""}"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(m.name)}</b><small style="color:var(--mut)">${done ? `✓ ${t.unlocked}` : `${esc(t.referrals(m.count))} · ${esc(t.left(m.count - n))}`}</small></div>${m.description ? `<p style="margin:6px 0 0;color:var(--mut);font-size:14px">${esc(m.description)}</p>` : ""}<div style="height:8px;border-radius:99px;background:var(--soft);margin-top:10px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--acc)"></div></div></div>`;
+      })
+      .join("");
+    const body = `<section class="hero"><h1>${esc(t.hubTitle)}</h1><p>${esc(t.hubLead)}</p></section><p style="color:var(--mut);font-size:14px;margin:0 0 6px">${esc(t.hubFor)} ${esc(masked)}</p><p style="font-size:28px;font-weight:800;margin:0 0 12px">${esc(t.referrals(n))}</p><input readonly value="${esc(link)}" aria-label="${esc(t.hubTitle)}" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--soft);color:inherit"><div class="share"><span>${t.share}:</span><a href="https://wa.me/?text=${shareText}%20${shareUrl}" rel="noopener">WhatsApp</a><a href="https://x.com/intent/post?url=${shareUrl}&text=${shareText}" rel="noopener">X</a><a href="https://www.facebook.com/sharer/sharer.php?u=${shareUrl}" rel="noopener">Facebook</a><a href="https://www.linkedin.com/sharing/share-offsite/?url=${shareUrl}" rel="noopener">LinkedIn</a><a href="mailto:?subject=${shareText}&body=${shareUrl}">E-mail</a></div>${steps}`;
+    return new Response(shell({ pub, base, lang, pages, recs, title: `${t.hubTitle} · ${pub.name}`, description: t.hubLead, canonical: `${root}/`, noindex: true, body }), { headers: headers(env, { "cache-control": "no-store" }) });
+  }
+
+  if (path === "/recommendations" && recs) {
+    const cards = recList
+      .map((r) => `<a class="item" href="${esc(siteUrl(env, r))}/" rel="noopener"><div><h3>${esc(r.name)}</h3><p>${esc(r.blurb || r.tagline || "")}</p><small>${esc(t.visit)} →</small></div>${r.logo_url ? `<img src="${esc(r.logo_url)}" alt="" loading="lazy" style="width:72px;height:72px;border-radius:16px;object-fit:cover">` : ""}</a>`)
+      .join("");
+    const body = `<section class="hero"><h1>${esc(t.recs)}</h1><p>${esc(t.recsLead)}</p></section><div class="list">${cards}</div>`;
+    return new Response(shell({ pub, base, lang, pages, recs, title: `${t.recs} · ${pub.name}`, description: `${t.recsLead} ${pub.name}`.slice(0, 160), canonical: `${root}/recommendations`, body }), { headers: headers(env) });
+  }
+
   if (path === "/links") {
     const links = JSON.parse(pub.links || "[]") as { label: string; url: string }[];
     if (!links.length) return notFound(env, pub, base, lang, pages);
     const body = `<section class="hero">${pub.logo_url ? `<img src="${esc(pub.logo_url)}" alt="" style="width:84px;height:84px;border-radius:22px;object-fit:cover;margin-bottom:14px">` : ""}<h1 style="font-size:30px">${esc(pub.name)}</h1>${pub.tagline ? `<p>${esc(pub.tagline)}</p>` : ""}</section><div class="links"><a href="${esc(base)}/" style="background:var(--acc);color:var(--on);border-color:var(--acc)">${esc(t.subscribe)} · ${esc(pub.name)}</a>${links.map((l) => `<a href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`).join("")}</div>`;
-    return new Response(shell({ pub, base, lang, pages, title: `${pub.name} · ${t.links}`, description: (pub.tagline || pub.name).slice(0, 160), canonical: `${root}/links`, image: pub.logo_url, body }), { headers: headers(env) });
+    return new Response(shell({ pub, base, lang, pages, recs, title: `${pub.name} · ${t.links}`, description: (pub.tagline || pub.name).slice(0, 160), canonical: `${root}/links`, image: pub.logo_url, body }), { headers: headers(env) });
   }
 
   const postMatch = path.match(/^\/p\/([a-z0-9-]{1,80})$/);
@@ -234,7 +277,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     const others = await env.DB.prepare("SELECT * FROM posts WHERE publication_id = ? AND kind = 'post' AND status = 'published' AND published_at <= ? AND id != ? ORDER BY published_at DESC LIMIT 3").bind(pub.id, now, post.id).all<PostRow>();
     if (others.results.length) more = `<h2 class="sec">${t.more}</h2><div class="list">${others.results.map((p) => `<a class="item" href="${esc(base)}/p/${esc(p.slug)}"><div><h3>${esc(p.title)}</h3><small>${esc(fmtDate(p.published_at, lang))}</small></div></a>`).join("")}</div>`;
   }
-  const sub = pub.form_id ? `<div class="box"><h2>${esc(pub.name)}</h2>${pub.tagline ? `<p>${esc(pub.tagline)}</p>` : ""}${subscribeForm(env, pub, lang)}</div>` : "";
+  const sub = pub.form_id ? `<div class="box"><h2>${esc(pub.name)}</h2>${pub.tagline ? `<p>${esc(pub.tagline)}</p>` : ""}${invited}${subscribeForm(env, pub, lang, ref)}</div>` : "";
   const description = (post.seo_description || post.subtitle || excerpt(post.html, 160)).slice(0, 170);
   const body = `<article><header><h1>${esc(post.title)}</h1>${post.subtitle ? `<p class="sub">${esc(post.subtitle)}</p>` : ""}${kind === "post" ? `<div class="meta">${esc(fmtDate(post.published_at, lang))}</div>` : ""}${post.cover_url ? `<img src="${esc(post.cover_url)}" alt="">` : ""}</header>${content}</article>${share}${sub}${more}`;
   const jsonld =
@@ -245,7 +288,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
         ]
       : [{ "@context": "https://schema.org", "@type": "WebPage", name: post.title, description, url: canonical, inLanguage: lang, publisher }];
   return new Response(
-    shell({ pub, base, lang, pages, title: `${post.seo_title || post.title} · ${pub.name}`.slice(0, 120), description, canonical, image: post.cover_url ?? pub.cover_url ?? pub.logo_url, type: kind === "post" ? "article" : "website", jsonld, body }),
+    shell({ pub, base, lang, pages, recs, title: `${post.seo_title || post.title} · ${pub.name}`.slice(0, 120), description, canonical, image: post.cover_url ?? pub.cover_url ?? pub.logo_url, type: kind === "post" ? "article" : "website", jsonld, body }),
     { headers: headers(env) },
   );
 }

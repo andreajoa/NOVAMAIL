@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, ExternalLink, FileText, Globe, ImagePlus, Link2, Newspaper, Palette, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, FileText, Gift, Globe, Heart, ImagePlus, Link2, Newspaper, Palette, Plus, Trash2, X } from "lucide-react";
+import { RecommendationsCard, ReferralCard } from "./Growth";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { date, lang, num } from "../i18n";
@@ -461,10 +462,10 @@ function DomainCard({ pub, saasReady }: { pub: any; saasReady: boolean }) {
 }
 
 function SiteView({ pub, saasReady, onBack }: { pub: any; saasReady: boolean; onBack: () => void }) {
-  const [tab, setTab] = useState<"post" | "page" | "look" | "domain">("post");
+  const [tab, setTab] = useState<"post" | "page" | "look" | "domain" | "referral" | "recs">("post");
   const [editing, setEditing] = useState<{ kind: "post" | "page"; id: string | null } | null>(null);
   if (editing) return <PostEditor pub={pub} kind={editing.kind} id={editing.id} onBack={() => setEditing(null)} />;
-  const tabs = [["post", L.posts, Newspaper], ["page", L.pages, FileText], ["look", L.look, Palette], ["domain", L.domain, Globe]] as const;
+  const tabs = [["post", L.posts, Newspaper], ["page", L.pages, FileText], ["look", L.look, Palette], ["domain", L.domain, Globe], ["referral", pt ? "Indicação" : "Referrals", Gift], ["recs", pt ? "Recomendações" : "Recommendations", Heart]] as const;
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -481,6 +482,8 @@ function SiteView({ pub, saasReady, onBack }: { pub: any; saasReady: boolean; on
       {tab === "page" && <PostList pub={pub} kind="page" onEdit={(id) => setEditing({ kind: "page", id })} />}
       {tab === "look" && <LookEditor key={pub.updated_at} pub={pub} />}
       {tab === "domain" && <DomainCard pub={pub} saasReady={saasReady} />}
+      {tab === "referral" && <ReferralCard pub={pub} />}
+      {tab === "recs" && <RecommendationsCard pub={pub} />}
     </>
   );
 }

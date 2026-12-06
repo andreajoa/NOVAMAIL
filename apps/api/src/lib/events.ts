@@ -3,7 +3,7 @@ import type { Env } from "../env";
 import { enqueueCustomerEvent } from "./webhooks";
 
 export const EMAIL_EVENTS = ["email.delivered", "email.delivery_delayed", "email.bounced", "email.held", "email.opened", "email.clicked", "email.complained"] as const;
-export const APP_EVENTS = ["contact.created", "contact.tagged", "contact.unsubscribed", "contact.page_visited", "form.submitted", "order.created", "cart.abandoned", "deal.stage_changed", "deal.won", "deal.lost"] as const;
+export const APP_EVENTS = ["contact.created", "contact.tagged", "contact.unsubscribed", "contact.page_visited", "form.submitted", "order.created", "cart.abandoned", "deal.stage_changed", "deal.won", "deal.lost", "referral.confirmed", "referral.reward_earned", "poll.responded"] as const;
 export const EVENTS = [...EMAIL_EVENTS, ...APP_EVENTS] as const;
 export type EventType = (typeof EVENTS)[number];
 
@@ -26,6 +26,9 @@ export const SAMPLES: Record<EventType, Record<string, unknown>> = {
   "deal.stage_changed": { deal_id: "deal_example", title: "Annual plan — Corp", email: "lead@corp.com", value: 1000, currency: "USD", from_stage: "proposal", to_stage: "negotiation", created_at: T },
   "deal.won": { deal_id: "deal_example", title: "Annual plan — Corp", email: "lead@corp.com", value: 1000, currency: "USD", created_at: T },
   "deal.lost": { deal_id: "deal_example", title: "Small shop", email: "shop@example.com", value: 200, currency: "USD", created_at: T },
+  "referral.confirmed": { publication_id: "pub_example", referrer: "ana@example.com", referred: "bia@example.com", referral_count: 3, created_at: T },
+  "referral.reward_earned": { publication_id: "pub_example", email: "ana@example.com", milestone: 3, reward: "Free e-book", kind: "link", created_at: T },
+  "poll.responded": { poll_id: "poll_example1", poll: "What should we write about next?", email: "ana@example.com", answers: { "Pick a topic": "Pricing" }, created_at: T },
 };
 
 /** Fire-and-forget event to the account's webhooks / Zapier / Make subscriptions. */

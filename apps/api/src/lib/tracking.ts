@@ -34,7 +34,9 @@ export async function addTracking(env: Env, html: string, emailId: string): Prom
   const urls = [...new Set([...html.matchAll(/href\s*=\s*"(https?:\/\/[^"]+)"/gi)].map((m) => m[1]!))];
   for (const u of urls) {
     if (u.startsWith(`${base}/u/`) || /unsubscribe/i.test(u) || u.length > 1800) continue;
-    cache.set(u, `${base}/t/c/${await trackToken(env, { e: emailId, u })}`);
+    // The href is HTML: "&amp;" means "&". Redirect to the real URL, or query strings break (?a=1&amp;b=2).
+    const target = u.replace(/&(?:amp|#0*38|#x0*26);/gi, "&");
+    cache.set(u, `${base}/t/c/${await trackToken(env, { e: emailId, u: target })}`);
   }
   let out = html.replace(/href\s*=\s*"(https?:\/\/[^"]+)"/gi, (m, u: string) => (cache.has(u) ? `href="${cache.get(u)}"` : m));
   const pixel = `<img src="${base}/t/o/${await trackToken(env, { e: emailId })}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0" aria-hidden="true">`;
