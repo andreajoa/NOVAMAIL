@@ -97,7 +97,7 @@ const toLocal = (ms: number | null) => (ms ? new Date(ms - new Date().getTimezon
 function PostEditor({ pub, kind, id, onBack }: { pub: any; kind: "post" | "page"; id: string | null; onBack: () => void }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["pub-post", id], queryFn: () => api(`/publications/${pub.id}/posts/${id}`), enabled: !!id });
-  const [f, setF] = useState<any>(id ? null : { title: "", subtitle: "", cover_url: null, text: "", mode: "now", at: "", seo_title: "", seo_description: "", slug: "" });
+  const [f, setF] = useState<any>(id ? null : { title: "", subtitle: "", cover_url: null, text: "", mode: "now", at: "", seo_title: "", seo_description: "", slug: "", access: "free" });
   const [savedAt, setSavedAt] = useState(0);
   useEffect(() => {
     if (q.data && !f) setF({ ...q.data, text: null, mode: q.data.status === "published" ? (q.data.live ? "now" : "later") : "draft", at: toLocal(q.data.published_at), seo_title: q.data.seo_title ?? "", seo_description: q.data.seo_description ?? "", subtitle: q.data.subtitle ?? "" });
@@ -110,6 +110,7 @@ function PostEditor({ pub, kind, id, onBack }: { pub: any; kind: "post" | "page"
         subtitle: f.subtitle || null,
         cover_url: f.cover_url || null,
         status: f.mode === "draft" ? "draft" : "published",
+        access: f.access ?? "free",
         seo_title: f.seo_title || null,
         seo_description: f.seo_description || null,
         ...(f.slug ? { slug: f.slug } : {}),
@@ -162,6 +163,12 @@ function PostEditor({ pub, kind, id, onBack }: { pub: any; kind: "post" | "page"
                 </select>
               </Field>
               {f.mode === "later" && <Input type="datetime-local" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} />}
+              <Field label={pt ? "Quem pode ler no site" : "Who can read it on the website"}>
+                <select className={sel} value={f.access ?? "free"} onChange={(e) => setF({ ...f, access: e.target.value })}>
+                  <option value="free">{pt ? "Todo mundo" : "Everyone"}</option>
+                  <option value="paid">{pt ? "Só assinantes pagos (os outros veem o começo)" : "Paid subscribers only (others see the start)"}</option>
+                </select>
+              </Field>
               <ImageField label={L.cover} value={f.cover_url} onChange={(v) => setF({ ...f, cover_url: v })} />
             </div>
           </Card>
