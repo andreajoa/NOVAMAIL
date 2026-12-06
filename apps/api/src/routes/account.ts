@@ -7,6 +7,8 @@ import { b64encode, prefixedId } from "../lib/crypto";
 import { errors, zodMessage } from "../lib/http";
 import { limitsOf, planOf } from "../lib/plans";
 import { reputation, usageSnapshot } from "../lib/usage";
+import { layout, sendSystemEmail } from "../lib/system-mail";
+import { stripe } from "./billing";
 
 export const apiKeys = new Hono<AppEnv>();
 
@@ -125,6 +127,45 @@ me.get("/", async (c) => {
     usage: await usageSnapshot(c.env.DB, p.accountId),
     counts,
   });
+});
+
+/**
+ * Account contact e-mail: where NovaMail sends account notices (website live, rewards to deliver,
+ * billing, sending problems). Owner only (or a full-access API key). Logins are per user and don't change.
+ * The old address is told about the change, so a hijacked session can't silently redirect the notices.
+ */
+me.patch("/", async (c) => {
+  const p = c.get("principal");
+  if (p.role ? p.role !== "owner" : p.permission !== "full") throw errors.forbidden("Only an account owner can change the contact e-mail.");
+  const parsed = z.object({ email: z.string().trim().toLowerCase().pipe(z.email().max(200)) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) throw errors.validation(zodMessage(parsed.error));
+  const email = parsed.data.email;
+  const a = await c.env.DB.prepare("SELECT name, email, stripe_customer FROM accounts WHERE id = ?").bind(p.accountId).first<{ name: string; email: string; stripe_customer: string | null }>();
+  if (!a) throw errors.notFound("Account");
+  if (a.email.toLowerCase() !== email) {
+    if (await c.env.DB.prepare("SELECT 1 FROM accounts WHERE email = ? AND id <> ?").bind(email, p.accountId).first()) throw errors.conflict("This e-mail is already the contact of another NovaMail account.");
+    const now = Date.now();
+    await c.env.DB.batch([
+      c.env.DB.prepare("UPDATE accounts SET email = ?, updated_at = ? WHERE id = ?").bind(email, now, p.accountId),
+      c.env.DB.prepare("INSERT INTO audit_log (account_id, actor, action, detail, created_at) VALUES (?, ?, 'contact_email', ?, ?)").bind(p.accountId, p.userId ?? "api", `${a.email} -> ${email}`, now),
+    ]);
+    // Receipts and invoices follow the new address too.
+    if (a.stripe_customer && c.env.STRIPE_SECRET_KEY) await stripe(c.env, `/customers/${a.stripe_customer}`, { email }).catch((e) => console.log(JSON.stringify({ level: "warn", stripe_email: String(e) })));
+    const e = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+    const notice = (to: string, isNew: boolean) => {
+      const subject = isNew ? `Este é o novo e-mail de avisos da conta ${a.name}` : `O e-mail de avisos da conta ${a.name} mudou`;
+      const line = isNew
+        ? `A partir de agora, os avisos da conta <strong>${e(a.name)}</strong> no NovaMail chegam aqui: site no ar, prêmios para entregar, cobrança e problemas de envio.`
+        : `Os avisos da conta <strong>${e(a.name)}</strong> no NovaMail agora vão para <strong>${e(email)}</strong>. Se não foi você quem mudou, entre no painel e troque de volta, ou responda este e-mail.`;
+      return sendSystemEmail(c.env, to, {
+        subject,
+        text: line.replace(/<[^>]+>/g, ""),
+        html: layout({ preheader: subject, title: subject, body: `<p style="margin:0">${line}</p>`, footer: "Aviso de segurança da sua conta no NovaMail." }),
+      }, "account").catch((err) => console.log(JSON.stringify({ level: "warn", contact_email_notice: String(err) })));
+    };
+    c.executionCtx.waitUntil(Promise.all([notice(a.email, false), notice(email, true)]));
+  }
+  return c.json({ object: "account", id: p.accountId, email });
 });
 
 /** Daily sent/bounced series for the dashboard chart (last N days, UTC). */
