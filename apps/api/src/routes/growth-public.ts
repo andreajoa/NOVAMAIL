@@ -48,6 +48,7 @@ export async function recommendationsFor(env: Env, pubId: string): Promise<RecPu
     `SELECT p.*, r.id AS rec_id, r.blurb, a.plan AS plan, a.status AS account_status FROM recommendations r
        JOIN publications p ON p.id = r.recommended_id JOIN accounts a ON a.id = p.account_id
       WHERE r.publication_id = ? AND p.status = 'active' AND a.status = 'active' AND p.form_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM boosts b WHERE b.rec_id = r.id AND b.rec_created = 1 AND b.status != 'active')
       ORDER BY r.position, r.created_at LIMIT 10`,
   ).bind(pubId).all<RecPub>();
   return r.results.filter((p) => planOf(p.plan).canSend);

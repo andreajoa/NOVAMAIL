@@ -6,10 +6,12 @@ import { activeSubFor, applySubscription, creatorCall, creatorWebhookSecret, mon
 import { layout, sendSystemEmail } from "../lib/system-mail";
 import { verifyStripeSignature } from "./billing";
 import { sendOne } from "./emails";
-import { hit, loadForm } from "./forms";
+import { hit, htmlResponse, loadForm, pageShell, startSubscription } from "./forms";
+import { randomToken } from "../lib/crypto";
 import { siteUrl, type PublicationRow } from "./publications";
 import { applyAdRefund, bookingReport, CHECKOUT_TTL_MS, dateTaken, kitStrings, pct, readClick, readReportToken, recordAdPayment, slotPrice, sponsorSettings, validateAd, type BookingRow } from "../lib/ads";
 import { prefixedId } from "../lib/crypto";
+import { activateBoost, applyBoostRefund, getBoost, readBoostLink } from "../lib/boosts";
 import { applyRefund, MAX_DOWNLOADS, readDownloadToken, recordPayment, type PaymentRow, type ProductRow } from "../lib/shop";
 
 /** POST /hooks/stripe-creator/:account — one endpoint per NovaMail account, signed with its own secret. */
@@ -48,6 +50,7 @@ export async function handleCreatorEvent(env: Env, pa: PayoutAccountRow, evt: { 
       // Products and tips (one-time payments; Pix/boleto confirm later with async_payment_succeeded).
       if (o.mode === "payment") {
         if (o.metadata?.nm_kind === "ad") await recordAdPayment(env, pa, o);
+        else if (o.metadata?.nm_kind === "boost") await activateBoost(env, pa, o);
         else await recordPayment(env, pa, o);
         return;
       }
@@ -64,6 +67,7 @@ export async function handleCreatorEvent(env: Env, pa: PayoutAccountRow, evt: { 
     case "charge.refunded":
       await applyRefund(env, pa, o);
       await applyAdRefund(env, pa, o);
+      await applyBoostRefund(env, pa, o);
       return;
   }
 }
@@ -278,3 +282,41 @@ publicMonetize.get("/ad-report/:token{[A-Za-z0-9_-]{4,80}\\.[A-Za-z0-9_-]{10,40}
   const html = `<!doctype html><html lang="${esc(pub.language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(k.reportTitle(pub.name))}</title><style>body{margin:0;font:16px/1.55 system-ui,sans-serif;background:#fafafa;color:#18181b;padding:28px 16px}main{max-width:620px;margin:0 auto}h1{font-size:24px;margin:0 0 6px}.st{display:inline-block;border-radius:999px;padding:4px 12px;background:${acc};color:#fff;font-size:14px;font-weight:600}.ad{border:1px solid #e4e4e7;border-radius:14px;padding:16px 18px;margin:18px 0;background:#fff}.ad small{color:#71717a}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:18px 0}.s{border:1px solid #e4e4e7;border-radius:12px;padding:14px;background:#fff}.s b{display:block;font-size:26px}.s span{color:#71717a;font-size:14px}.n{color:#71717a;font-size:14px}a{color:${acc}}@media(prefers-color-scheme:dark){body{background:#09090b;color:#f4f4f5}.ad,.s{background:#18181b;border-color:#27272a}}</style></head><body><main><h1>${esc(k.reportTitle(pub.name))}</h1><p><span class="st">${esc(k.status[b.status] ?? b.status)}</span>${b.delivered_at ? ` · ${esc(k.sentOn)} ${esc(fmt.format(new Date(b.delivered_at)))}` : ` · ${esc(k.date)}: ${esc(fmt.format(new Date(`${b.run_date}T12:00:00Z`)))}`}</p><div class="ad"><small>${esc(b.slot === "top" ? k.top : k.bottom)} · ${esc(money(b.price_cents, b.currency, pub.language))}</small><h2 style="margin:6px 0 4px;font-size:19px">${esc(b.headline)}</h2><p style="margin:0 0 8px">${esc(b.body).replace(/\n/g, "<br>")}</p><small>${esc(b.cta)} → ${esc(b.link_url)}</small></div>${nums}<p><a href="${esc(siteUrl(env, pub))}/">${esc(pub.name)}</a></p></main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
 });
+
+// ---------------------------------------------------------------- Boosts (phase 5b): one-tap subscribe from a partner's e-mail
+
+const BT = {
+  en: { lead: (p: string) => `Recommended by ${p}`, as: "Subscribe as", btn: "Subscribe", done: "Almost there: check your inbox and confirm your subscription.", member: "You're already subscribed. Thanks!", gone: "This recommendation has ended.", wait: "Too many attempts. Please try again in a minute." },
+  "pt-BR": { lead: (p: string) => `Recomendada por ${p}`, as: "Assinar com", btn: "Assinar", done: "Quase lá: abra seu e-mail e confirme a inscrição.", member: "Você já é assinante. Obrigado!", gone: "Esta recomendação terminou.", wait: "Muitas tentativas. Tente de novo em um minuto." },
+  es: { lead: (p: string) => `Recomendado por ${p}`, as: "Suscribirme como", btn: "Suscribirme", done: "Casi listo: revisa tu correo y confirma la suscripción.", member: "Ya estás suscrito. ¡Gracias!", gone: "Esta recomendación terminó.", wait: "Demasiados intentos. Inténtalo de nuevo en un minuto." },
+} as const;
+const maskEmail = (e: string) => e.replace(/^(.)(.*)(.@.*)$/, (_m, a: string, mid: string, b: string) => `${a}${"•".repeat(Math.min(6, mid.length))}${b}`);
+
+async function boostPage(env: Env, req: Request, boostId: string, rid: string) {
+  const nonce = randomToken(12);
+  const b = await getBoost(env, boostId);
+  const contactId = b ? await readBoostLink(env, b.id, rid) : null;
+  const grower = b ? await env.DB.prepare("SELECT * FROM publications WHERE id = ?").bind(b.grower_pub_id).first<Pub>() : null;
+  const partner = b ? await env.DB.prepare("SELECT * FROM publications WHERE id = ?").bind(b.partner_pub_id).first<Pub>() : null;
+  if (!b || !contactId || !grower || !partner) return htmlResponse(pageShell("Newsletter", `<div class="box"><p>Not found.</p></div>`, nonce), nonce, 404);
+  const t = BT[(grower.language in BT ? grower.language : "en") as keyof typeof BT];
+  const ac = /^#[0-9a-fA-F]{3,8}$/.test(grower.accent) ? grower.accent : "#18181b";
+  const css = `.lead{color:#71717a;font-size:13px;margin:0 0 10px}.hd{display:flex;gap:12px;align-items:center}.hd img{width:48px;height:48px;border-radius:12px;object-fit:cover}.hd h1{font-size:21px;margin:0}.tag{color:#3f3f46;margin:12px 0 18px}.as{color:#71717a;font-size:13px;margin:12px 0 0}.box button{background:${ac}!important}`;
+  const card = (inner: string) => htmlResponse(pageShell(grower.name, `<div class="box"><p class="lead">${esc(t.lead(partner.name))}</p><div class="hd">${grower.logo_url ? `<img src="${esc(grower.logo_url)}" alt="">` : ""}<h1>${esc(grower.name)}</h1></div>${grower.tagline ? `<p class="tag">${esc(grower.tagline)}</p>` : ""}${inner}</div>`, nonce, css, grower.language), nonce);
+  if (b.status !== "active" && b.status !== "filled") return card(`<p>${esc(t.gone)}</p><p><a href="${esc(siteUrl(env, grower))}/">${esc(grower.name)} →</a></p>`);
+  const ct = await env.DB.prepare("SELECT email FROM contacts WHERE id = ? AND account_id = ?").bind(contactId, b.partner_account_id).first<{ email: string }>();
+  if (!ct) return card(`<p><a href="${esc(siteUrl(env, grower))}/">${esc(grower.name)} →</a></p>`);
+  const email = ct.email.toLowerCase();
+  if (req.method !== "POST") return card(`<form method="post"><button type="submit">${esc(t.btn)}</button></form><p class="as">${esc(t.as)} ${esc(maskEmail(email))}</p>`);
+  const ip = req.headers.get("cf-connecting-ip") ?? "0.0.0.0";
+  if (!(await hit(env, `boost-ip:${ip}`, 10))) return card(`<p>${esc(t.wait)}</p>`);
+  const form = grower.form_id ? await loadForm(env, grower.form_id) : null;
+  if (!form || !b.rec_id) return card(`<p>${esc(t.gone)}</p>`);
+  const r = await startSubscription(env, form, { email, rec: b.rec_id }, { ip, user_agent: (req.headers.get("user-agent") ?? "").slice(0, 300), page: siteUrl(env, partner) }, { forceConfirm: true });
+  if (r === "pending") await env.DB.prepare("INSERT OR IGNORE INTO recommendation_signups (recommendation_id, email, status, created_at) VALUES (?,?, 'pending', ?)").bind(b.rec_id, email, Date.now()).run();
+  return card(`<p>${esc(r === "member" ? t.member : t.done)}</p>`);
+}
+
+// GET only shows the button (mail scanners open links); the button POSTs the subscription, confirmed by e-mail.
+publicMonetize.get("/boost/:id{bst_[A-Za-z0-9_-]{6,40}}/:rid{[A-Za-z0-9_-]{4,60}\\.[A-Za-z0-9_-]{8,40}}", (c) => boostPage(c.env, c.req.raw, c.req.param("id"), c.req.param("rid")));
+publicMonetize.post("/boost/:id{bst_[A-Za-z0-9_-]{6,40}}/:rid{[A-Za-z0-9_-]{4,60}\\.[A-Za-z0-9_-]{8,40}}", (c) => boostPage(c.env, c.req.raw, c.req.param("id"), c.req.param("rid")));

@@ -1,8 +1,13 @@
 name: CI
 on:
+  # Every push (any branch) is tested in the cloud: nothing heavy runs on the Mac.
   push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

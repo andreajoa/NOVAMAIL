@@ -198,15 +198,15 @@ export function placeAds(html: string | undefined, text: string | undefined, blo
   for (const slot of SLOTS) {
     const blk = blocks[slot];
     if (h !== undefined) {
-      if (TAG[slot].test(h)) h = h.replace(TAG[slot], blk?.html ?? "");
+      if (TAG[slot].test(h)) h = h.replace(TAG[slot], () => blk?.html ?? "");
       else if (blk) {
         if (slot === "top") h = /<body[^>]*>/i.test(h) ? h.replace(/<body[^>]*>/i, (m) => `${m}${blk.html}`) : `${blk.html}${h}`;
-        else h = /<\/body>/i.test(h) ? h.replace(/<\/body>/i, `${blk.html}</body>`) : `${h}${blk.html}`;
+        else h = /<\/body>/i.test(h) ? h.replace(/<\/body>/i, () => `${blk.html}</body>`) : `${h}${blk.html}`;
       }
       TAG[slot].lastIndex = 0;
     }
     if (t !== undefined) {
-      if (TAG[slot].test(t)) t = t.replace(TAG[slot], blk?.text ?? "");
+      if (TAG[slot].test(t)) t = t.replace(TAG[slot], () => blk?.text ?? "");
       else if (blk) t = slot === "top" ? `${blk.text}\n${t}` : `${t}\n${blk.text}`;
       TAG[slot].lastIndex = 0;
     }

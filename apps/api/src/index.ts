@@ -14,6 +14,7 @@ import { track } from "./routes/track";
 import { crmFields, people, segments } from "./routes/crm";
 import { processWarmups } from "./lib/ip-pools";
 import { processAds } from "./lib/ads";
+import { processBoosts } from "./lib/boosts";
 import { cleanupPending, forms, publicForms } from "./routes/forms";
 import { reports } from "./routes/reports";
 import { team } from "./routes/team";
@@ -45,6 +46,7 @@ import { monetize, monetizePublications } from "./routes/monetize";
 import { shopPublications } from "./routes/shop";
 import { publicMonetize, stripeCreatorHooks } from "./routes/monetize-public";
 import { adsPublications } from "./routes/ads";
+import { boostPublications, boosts } from "./routes/boosts";
 import { publicGrowth } from "./routes/growth-public";
 import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath, serveSponsorDirectory } from "./routes/newsletter-site";
 
@@ -153,7 +155,7 @@ app.route("/emails", emails);
 
 app.route("/auth", auth);
 
-for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usage", "/me", "/billing", "/audiences", "/broadcasts", "/templates", "/media", "/funnels", "/contacts", "/people", "/segments", "/crm", "/forms", "/reports", "/team", "/stores", "/commerce", "/ai", "/tools", "/deals", "/pipelines", "/tasks", "/integrations", "/channels", "/messages", "/publications", "/polls", "/monetize"]) {
+for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usage", "/me", "/billing", "/audiences", "/broadcasts", "/templates", "/media", "/funnels", "/contacts", "/people", "/segments", "/crm", "/forms", "/reports", "/team", "/stores", "/commerce", "/ai", "/tools", "/deals", "/pipelines", "/tasks", "/integrations", "/channels", "/messages", "/publications", "/polls", "/monetize", "/boosts"]) {
   app.use(path, requireApiKey, requireFullAccess);
   app.use(`${path}/*`, requireApiKey, requireFullAccess);
 }
@@ -161,6 +163,8 @@ app.route("/publications", publications);
 app.route("/publications", monetizePublications);
 app.route("/publications", shopPublications);
 app.route("/publications", adsPublications);
+app.route("/publications", boostPublications);
+app.route("/boosts", boosts);
 app.route("/publications", growthPublications);
 app.route("/polls", polls);
 app.route("/monetize", monetize);
@@ -288,6 +292,7 @@ export default {
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() % 5 === 2) ctx.waitUntil(refreshPendingSiteDomains(e).then((n) => n && console.log(JSON.stringify({ level: "info", site_domains_live: n }))).catch(() => null));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 7) ctx.waitUntil(processWarmups(e).then((n) => n && console.log(JSON.stringify({ level: "info", warmups: n }))));
     // Sponsorships: refunds past their deadline and the advertiser's report e-mail.
+    if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 41) ctx.waitUntil(processBoosts(e).then((n) => n && console.log(JSON.stringify({ level: "info", boosts: n }))).catch((err) => console.log(JSON.stringify({ level: "error", boosts: String(err).slice(0, 200) }))));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 23) ctx.waitUntil(processAds(e).then((n) => n && console.log(JSON.stringify({ level: "info", ads: n }))).catch((err) => console.log(JSON.stringify({ level: "error", ads: String(err).slice(0, 200) }))));
   },
 } satisfies ExportedHandler<Env, WebhookJob>;

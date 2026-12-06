@@ -209,6 +209,8 @@ growthPublications.patch("/:id/recommendations/:rec", async (c) => {
 
 growthPublications.delete("/:id/recommendations/:rec", async (c) => {
   const pub = await ownPub(c.env, c.req.param("id"), c.get("principal").accountId);
+  const boost = await c.env.DB.prepare("SELECT 1 AS x FROM boosts WHERE rec_id = ? AND partner_pub_id = ? AND status IN ('active', 'filled')").bind(c.req.param("rec"), pub.id).first();
+  if (boost) throw errors.conflict("This recommendation is part of a paid Boost. To stop it, end the Boost (Boosts → End); the part not delivered is refunded.");
   const r = await c.env.DB.prepare("DELETE FROM recommendations WHERE id = ? AND publication_id = ?").bind(c.req.param("rec"), pub.id).run();
   if (!r.meta.changes) throw errors.notFound("Recommendation");
   return c.json(await recommendationsView(c.env, pub));

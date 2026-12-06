@@ -541,6 +541,19 @@ publications.delete("/:id", async (c) => {
       }
     }
   }
+  // Boosts on either side end now: the part not delivered goes back to the grower.
+  const running = await c.env.DB.prepare("SELECT * FROM boosts WHERE (grower_pub_id = ?1 OR partner_pub_id = ?1) AND status IN ('active', 'filled')").bind(cur.id).all<import("../lib/boosts").BoostRow>();
+  if (running.results.length) {
+    const { finishBoost } = await import("../lib/boosts");
+    for (const b of running.results) {
+      try {
+        await finishBoost(c.env, b, "canceled", "newsletter website deleted");
+      } catch {
+        throw errors.conflict(`${running.results.length} Boost(s) couldn't be refunded automatically. Check the Stripe connection (Monetize → Stripe), then delete the website again.`);
+      }
+    }
+  }
+  await c.env.DB.prepare("UPDATE boosts SET status = 'withdrawn', reason = 'newsletter website deleted', closed_at = ?2, updated_at = ?2 WHERE (grower_pub_id = ?1 OR partner_pub_id = ?1) AND status IN ('applied', 'pending_payment')").bind(cur.id, Date.now()).run();
   if (cur.domain_ref && saasReady(c.env)) await cf(c.env, "DELETE", `/custom_hostnames/${cur.domain_ref}`).catch(() => null);
   // Digital product files live in the private media store; the sales records stay for the creator's books.
   const files = await c.env.DB.prepare("SELECT file_key FROM digital_products WHERE publication_id = ? AND file_key IS NOT NULL").bind(cur.id).all<{ file_key: string }>();
@@ -557,6 +570,7 @@ publications.delete("/:id", async (c) => {
     c.env.DB.prepare("DELETE FROM digital_products WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("DELETE FROM tip_settings WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("DELETE FROM sponsor_settings WHERE publication_id = ?").bind(cur.id),
+    c.env.DB.prepare("DELETE FROM boost_offers WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("DELETE FROM ad_bookings WHERE publication_id = ? AND status = 'pending_payment'").bind(cur.id),
     c.env.DB.prepare("DELETE FROM publications WHERE id = ?").bind(cur.id),
   ]);

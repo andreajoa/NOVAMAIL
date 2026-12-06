@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Ban, Bot, Contact as ContactIcon, Filter, ClipboardList, BarChart3, UsersRound, ShoppingBag, KanbanSquare, MessageSquare, CreditCard, GitBranch, Globe, KeyRound, LayoutDashboard, LayoutTemplate, LogOut, Newspaper, Mail, Vote, Wallet, Megaphone, Users, Webhook } from "lucide-react";
+import { Activity, Ban, Bot, Contact as ContactIcon, Filter, ClipboardList, BarChart3, UsersRound, ShoppingBag, KanbanSquare, MessageSquare, CreditCard, GitBranch, Globe, KeyRound, LayoutDashboard, LayoutTemplate, LogOut, Newspaper, Mail, Vote, Wallet, Megaphone, Users, Webhook, Rocket } from "lucide-react";
 import { StrictMode, useEffect, useState, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError } from "./api";
@@ -29,6 +29,7 @@ import { Overview } from "./pages/Overview";
 import { Site } from "./pages/Site";
 import { Polls } from "./pages/Growth";
 import { Monetize } from "./pages/Monetize";
+import { Boosts } from "./pages/Boosts";
 import { Plan } from "./pages/Plan";
 import { Suppressions } from "./pages/Suppressions";
 import { Webhooks } from "./pages/Webhooks";
@@ -51,6 +52,7 @@ const ROUTES: R[] = [
   { path: "/site", label: P ? "Site da newsletter" : "Newsletter website", icon: Newspaper, page: Site, group: "Marketing" },
   { path: "/polls", label: P ? "Enquetes" : "Polls", icon: Vote, page: Polls, group: "Marketing" },
   { path: "/monetize", label: P ? "Monetizar" : "Monetize", icon: Wallet, page: Monetize, group: "Marketing" },
+  { path: "/boosts", label: "Boosts", icon: Rocket, page: Boosts, group: "Marketing" },
   { path: "/channels", label: "SMS & WhatsApp", icon: MessageSquare, page: Channels, group: "Marketing" },
   { path: "/stores", label: P ? "Lojas" : "Stores", icon: ShoppingBag, page: Stores, group: "Marketing" },
   { path: "/contacts", label: P ? "Contatos (CRM)" : "Contacts (CRM)", icon: ContactIcon, page: Contacts, group: P ? "Público" : "Audience" },

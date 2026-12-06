@@ -408,7 +408,11 @@ async function subscribe(env: Env, f: FormRow & { cfg: FormConfig }, person: Sub
   await onFormSubmitted(env, f.account_id, f.id, person.email);
   // Growth: credit whoever invited this person, and the newsletter that recommended this one.
   if (person.ref) await recordReferral(env, f, person.email, person.ref, { confirmed: !!confirmedAt, wasMember: !!before }).catch((e) => console.log(JSON.stringify({ level: "warn", referral: String(e).slice(0, 200) })));
-  if (person.rec) await env.DB.prepare("UPDATE recommendation_signups SET status = 'confirmed', confirmed_at = ? WHERE recommendation_id = ? AND email = ?").bind(now, person.rec, person.email).run();
+  if (person.rec) {
+    await env.DB.prepare("UPDATE recommendation_signups SET status = 'confirmed', confirmed_at = ? WHERE recommendation_id = ? AND email = ?").bind(now, person.rec, person.email).run();
+    // A paid Boost may ride on this recommendation: count the new subscriber right away.
+    await import("../lib/boosts").then((m) => m.onRecommendationConfirmed(env, person.rec!)).catch((e) => console.log(JSON.stringify({ level: "warn", boost_count: String(e).slice(0, 200) })));
+  }
 }
 
 // GET only shows the page (link scanners prefetch); a script or the button POSTs the confirmation.

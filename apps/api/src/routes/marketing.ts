@@ -2,6 +2,7 @@
 // trigger (free-plan friendly) and always carry RFC 8058 one-click unsubscribe headers.
 // Supports ActiveCampaign-style dynamic segment sends, live tag exclusions, custom CRM merge fields,
 // and conditional content blocks ({{#if tag:vip}}...{{else}}...{{/if}}).
+import { boostsBlock, liveBoostsOf, type BoostCard } from "../lib/boosts";
 import { adHtml, adsForBroadcast, adText, clickUrl, placeAds, SLOTS, type BookingRow, type Slot } from "../lib/ads";
 import { programFor, pubForAudience, referralVars, REFERRAL_TAG_RE, renderPollsForRecipient } from "../lib/growth";
 import { TAG_RE } from "@novamail/email";
@@ -85,7 +86,7 @@ export function personalize(tpl: string | null | undefined, vars: Record<string,
   return resolved.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in vars ? vars[k]! : m));
 }
 
-const BUILTIN_VARS = new Set(["first_name", "last_name", "email", "unsubscribe_url", "preferences_url", "sponsor", "sponsor_bottom"]);
+const BUILTIN_VARS = new Set(["first_name", "last_name", "email", "unsubscribe_url", "preferences_url", "sponsor", "sponsor_bottom", "boosts"]);
 
 function needsProfileLookup(b: Record<string, any>, excluded: Set<string>): boolean {
   if (excluded.size > 0) return true;
@@ -583,6 +584,16 @@ async function sendToContact(
       blocks[slot] = { html: adHtml(bk, href, lang, b.__pub ? b.__pub.accent : "#18181b"), text: adText(bk, href, lang) };
     }
     ({ html: outHtml, text: outText } = placeAds(outHtml, outText, blocks));
+  }
+  // Boosts: {{boosts}} lists the newsletters this one is paid to recommend, each with a one-tap subscribe link.
+  if (/\{\{\s*boosts\s*\}\}/.test(`${outHtml ?? ""}\n${outText ?? ""}`)) {
+    if (b.__boosts === undefined) {
+      b.__pub ??= (await pubForAudience(env, b.account_id, b.audience_id)) ?? false;
+      b.__boosts = b.__pub ? await liveBoostsOf(env, b.__pub.id) : [];
+    }
+    const blk = await boostsBlock(env, b.__boosts as BoostCard[], ct.id, b.__pub ? b.__pub.language : "en", b.__pub ? b.__pub.accent : "#18181b");
+    outHtml = outHtml?.replace(/\{\{\s*boosts\s*\}\}/g, () => blk.html);
+    outText = outText?.replace(/\{\{\s*boosts\s*\}\}/g, () => blk.text);
   }
   return (await sendOne(
     env,
