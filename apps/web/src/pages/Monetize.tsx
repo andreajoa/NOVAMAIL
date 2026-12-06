@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { date, lang, num } from "../i18n";
 import { Button, Card, CopyButton, Empty, ErrorText, Input, PageTitle } from "../ui";
+import { Products, Sales, SHOP_L, Tips } from "./Shop";
 
 const pt = lang === "pt";
 const sel = "h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm dark:border-zinc-800 dark:bg-zinc-900";
@@ -34,7 +35,7 @@ const fromCents = (c: number | null | undefined) => (c ? (c / 100).toFixed(2).re
 
 const L = pt
   ? {
-      title: "Monetizar", lead: "Venda assinaturas da sua newsletter. O NovaMail cobra 0% de taxa: o dinheiro cai direto na sua conta Stripe, e você paga só a taxa normal da Stripe.",
+      title: "Monetizar", lead: "Venda assinaturas, produtos digitais e receba gorjetas. O NovaMail cobra 0% de taxa: o dinheiro cai direto na sua conta Stripe, e você paga só a taxa normal da Stripe.",
       off: "Os pagamentos ainda não estão ligados neste servidor do NovaMail.",
       stripe: "Conta Stripe", notConnected: "Para receber, ligue a SUA conta Stripe. Cole aqui a chave secreta dela. O dinheiro cai direto na sua Stripe, e reembolsos ficam com você no painel da Stripe.",
       keyLabel: "Chave secreta da Stripe", keyPh: "rk_live_… ou sk_live_…", keyHelp: "Onde achar: painel da Stripe → Desenvolvedores → Chaves de API. A mais segura é uma chave restrita (rk_live_) só com as permissões abaixo. A chave fica guardada criptografada e nunca aparece de novo.", perms: "Permissões da chave restrita", connect: "Ligar minha Stripe", replace: "Trocar chave", disconnect: "Desligar", disconnectQ: "Desligar a Stripe? Os planos e cupons saem de venda.", pending: "A Stripe ainda não libera cobranças", pendingText: "Termine a ativação da conta no painel da Stripe (documento e conta bancária). Depois clique em Atualizar.", ready: "Pronta para receber pagamentos", test: "modo de teste", on: "ligados", offw: "ainda não", payouts: "Repasses ao banco", refresh: "Atualizar", openStripe: "Abrir painel da Stripe", missing: "A Stripe ainda pede", key: "Chave",
@@ -47,7 +48,7 @@ const L = pt
       tip: "Para fechar um post, abra-o em Site da newsletter e escolha “Só assinantes pagos”. Quem não assina vê o começo e o convite para assinar.",
     }
   : {
-      title: "Monetize", lead: "Sell subscriptions to your newsletter. NovaMail takes a 0% fee: money goes straight to your Stripe account, and you only pay Stripe's normal fee.",
+      title: "Monetize", lead: "Sell subscriptions and digital products, and take tips. NovaMail takes a 0% fee: money goes straight to your Stripe account, and you only pay Stripe's normal fee.",
       off: "Payments are not enabled on this NovaMail server yet.",
       stripe: "Stripe account", notConnected: "To get paid, connect YOUR Stripe account by pasting its secret key here. Money goes straight to your Stripe; refunds stay with you in the Stripe Dashboard.",
       keyLabel: "Stripe secret key", keyPh: "rk_live_… or sk_live_…", keyHelp: "Where to find it: Stripe Dashboard → Developers → API keys. The safest is a restricted key (rk_live_) with only the permissions below. The key is stored encrypted and is never shown again.", perms: "Restricted key permissions", connect: "Connect my Stripe", replace: "Replace key", disconnect: "Disconnect", disconnectQ: "Disconnect Stripe? Your plans and coupons stop selling.", pending: "Stripe isn't taking charges yet", pendingText: "Finish activating your account in the Stripe Dashboard (ID and bank account). Then click Refresh.", ready: "Ready to take payments", test: "test mode", on: "on", offw: "not yet", payouts: "Payouts to your bank", refresh: "Refresh", openStripe: "Open Stripe Dashboard", missing: "Stripe still needs", key: "Key",
@@ -336,7 +337,7 @@ function Subscribers({ pubId }: { pubId: string }) {
 export function Monetize() {
   const q = useQuery({ queryKey: ["monetize"], queryFn: () => api("/monetize") });
   const [pubId, setPubId] = useState<string>("");
-  const [tab, setTab] = useState<"plans" | "coupons" | "subs">("plans");
+  const [tab, setTab] = useState<"plans" | "coupons" | "subs" | "products" | "tips" | "sales">("plans");
   const d = q.data;
   const sites: any[] = d?.sites ?? [];
   const site = sites.find((x) => x.id === pubId) ?? sites[0];
@@ -354,7 +355,7 @@ export function Monetize() {
               <div className="flex flex-wrap items-center gap-3">
                 {sites.length > 1 && <div className="w-64"><select className={sel} value={site?.id} onChange={(e) => setPubId(e.target.value)}>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>}
                 <div className="flex flex-1 flex-wrap gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
-                  {([["plans", L.plans], ["coupons", L.coupons], ["subs", L.subs]] as const).map(([k, l]) => (
+                  {([["plans", L.plans], ["coupons", L.coupons], ["subs", L.subs], ["products", SHOP_L.products], ["tips", SHOP_L.tips], ["sales", SHOP_L.sales]] as const).map(([k, l]) => (
                     <button key={k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${tab === k ? "bg-white shadow-sm dark:bg-zinc-950" : "text-zinc-500"}`}>{l}</button>
                   ))}
                 </div>
@@ -362,6 +363,9 @@ export function Monetize() {
               {site && tab === "plans" && <Plans key={site.id} pubId={site.id} upgradeUrl={site.upgrade_url} />}
               {site && tab === "coupons" && <Coupons key={site.id} pubId={site.id} />}
               {site && tab === "subs" && <Subscribers key={site.id} pubId={site.id} />}
+              {site && tab === "products" && <Products key={site.id} pubId={site.id} />}
+              {site && tab === "tips" && <Tips key={site.id} pubId={site.id} />}
+              {site && tab === "sales" && <Sales key={site.id} pubId={site.id} />}
             </>
           ) : <Card><p className="text-sm text-zinc-500">{L.noSites}</p></Card>)}
         </div>

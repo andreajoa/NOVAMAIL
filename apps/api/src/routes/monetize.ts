@@ -25,14 +25,14 @@ import {
 } from "../lib/monetize";
 import { ownPub, siteUrl, type PublicationRow } from "./publications";
 
-const body = async <T extends z.ZodTypeAny>(req: Request, schema: T): Promise<z.infer<T>> => {
+export const body = async <T extends z.ZodTypeAny>(req: Request, schema: T): Promise<z.infer<T>> => {
   const r = schema.safeParse(await req.json().catch(() => null));
   if (!r.success) throw errors.validation(zodMessage(r.error));
   return r.data;
 };
 
 /** Stripe's message is the most useful thing we can show ("Your account cannot currently make live charges"…). */
-async function viaStripe<T>(p: Promise<T>): Promise<T> {
+export async function viaStripe<T>(p: Promise<T>): Promise<T> {
   try {
     return await p;
   } catch (e) {
@@ -60,7 +60,7 @@ function accountPublic(pa: PayoutAccountRow | null) {
   };
 }
 
-async function needAccount(env: Env, accountId: string) {
+export async function needAccount(env: Env, accountId: string) {
   const pa = await payoutAccount(env, accountId);
   if (!pa) throw new ApiError(409, "stripe_not_connected", "Connect your Stripe account first (Monetize → Connect Stripe: paste your Stripe key).");
   return pa;
@@ -367,7 +367,7 @@ monetizePublications.delete("/:id/coupons/:coupon", async (c) => {
   return c.json({ object: "coupon", id: r.id, active: false });
 });
 
-const csvCell = (v: unknown) => {
+export const csvCell = (v: unknown) => {
   const s = String(v ?? "");
   const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;

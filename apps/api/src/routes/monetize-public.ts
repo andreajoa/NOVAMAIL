@@ -8,6 +8,7 @@ import { verifyStripeSignature } from "./billing";
 import { sendOne } from "./emails";
 import { hit, loadForm } from "./forms";
 import { siteUrl, type PublicationRow } from "./publications";
+import { applyRefund, MAX_DOWNLOADS, readDownloadToken, recordPayment, type PaymentRow, type ProductRow } from "../lib/shop";
 
 /** POST /hooks/stripe-creator/:account — one endpoint per NovaMail account, signed with its own secret. */
 export const stripeCreatorHooks = new Hono<AppEnv>();
@@ -40,8 +41,14 @@ export async function handleCreatorEvent(env: Env, pa: PayoutAccountRow, evt: { 
     case "account.updated":
       if (o?.id) await saveAccountState(env, pa.account_id, o);
       return;
-    case "checkout.session.completed": {
-      if (o.mode !== "subscription" || !o.subscription || !o.metadata?.nm_pub) return;
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded": {
+      // Products and tips (one-time payments; Pix/boleto confirm later with async_payment_succeeded).
+      if (o.mode === "payment") {
+        await recordPayment(env, pa, o);
+        return;
+      }
+      if (evt.type !== "checkout.session.completed" || o.mode !== "subscription" || !o.subscription || !o.metadata?.nm_pub) return;
       const sub = await creatorCall(env, pa, "GET", `/v1/subscriptions/${o.subscription}`);
       await applySubscription(env, pa, sub, o.customer_details?.email ?? o.customer_email ?? null);
       return;
@@ -50,6 +57,9 @@ export async function handleCreatorEvent(env: Env, pa: PayoutAccountRow, evt: { 
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
       await applySubscription(env, pa, o);
+      return;
+    case "charge.refunded":
+      await applyRefund(env, pa, o);
       return;
   }
 }
@@ -117,4 +127,49 @@ publicMonetize.post("/reader/login/:pub{pub_[A-Za-z0-9_-]+}", async (c) => {
   }
   // Same answer either way: the page never reveals who subscribes.
   return page(c.env, pub, t.sent, t.sentText);
+});
+
+// ---------------------------------------------------------------- digital product downloads
+
+const DL = {
+  en: { gone: "Download unavailable", refunded: "This purchase was refunded, so the download is no longer available.", limit: (n: number) => `This purchase reached its limit of ${n} downloads. Reply to the purchase e-mail to ask for help.`, missing: "This product's file isn't available right now. Reply to the purchase e-mail to ask for help." },
+  "pt-BR": { gone: "Download indisponível", refunded: "Esta compra foi reembolsada, então o download não está mais disponível.", limit: (n: number) => `Esta compra chegou ao limite de ${n} downloads. Responda ao e-mail da compra para pedir ajuda.`, missing: "O arquivo deste produto não está disponível agora. Responda ao e-mail da compra para pedir ajuda." },
+  es: { gone: "Descarga no disponible", refunded: "Esta compra fue reembolsada, así que la descarga ya no está disponible.", limit: (n: number) => `Esta compra llegó a su límite de ${n} descargas. Responde al correo de la compra para pedir ayuda.`, missing: "El archivo de este producto no está disponible ahora. Responde al correo de la compra para pedir ayuda." },
+} as const;
+const PREVIEW_UA = /bot|crawl|spider|preview|facebookexternalhit|slackbot|whatsapp|telegram|discord|skype|embedly|monitor|scanner|safelinks|proofpoint|mimecast|barracuda|headless/i;
+
+publicMonetize.get("/download/:token{[A-Za-z0-9_-]{4,120}\\.[A-Za-z0-9_-]{10,40}}", async (c) => {
+  const id = await readDownloadToken(c.env, c.req.param("token"));
+  const pay = id ? await c.env.DB.prepare("SELECT * FROM one_time_payments WHERE id = ? AND kind = 'product'").bind(id).first<PaymentRow>() : null;
+  if (!pay) return c.text("Not found", 404);
+  const pub = await c.env.DB.prepare("SELECT * FROM publications WHERE id = ?").bind(pay.publication_id).first<Pub>();
+  const prod = await c.env.DB.prepare("SELECT * FROM digital_products WHERE id = ?").bind(pay.product_id ?? "").first<ProductRow>();
+  if (!pub || !prod) return c.text("Not found", 404);
+  const d = DL[(pub.language in DL ? pub.language : "en") as keyof typeof DL];
+  if (pay.status !== "paid") return page(c.env, pub, d.gone, d.refunded);
+  // Mail scanners and link previews open links too: they don't use up the buyer's downloads.
+  const counts = c.req.method === "GET" && !PREVIEW_UA.test(c.req.header("user-agent") ?? "");
+  if (counts) {
+    const r = await c.env.DB.prepare("UPDATE one_time_payments SET downloads = downloads + 1, updated_at = ? WHERE id = ? AND downloads < ?").bind(Date.now(), pay.id, MAX_DOWNLOADS).run();
+    if (!r.meta.changes) return page(c.env, pub, d.gone, d.limit(MAX_DOWNLOADS));
+  } else if (pay.downloads >= MAX_DOWNLOADS) return page(c.env, pub, d.gone, d.limit(MAX_DOWNLOADS));
+  const nocache = { "cache-control": "private, no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" };
+  if (prod.delivery === "link") {
+    if (!/^https:\/\//.test(prod.link_url ?? "")) return page(c.env, pub, d.gone, d.missing);
+    return new Response(null, { status: 302, headers: { location: prod.link_url!, ...nocache } });
+  }
+  const obj = prod.file_key && c.env.MEDIA ? await c.env.MEDIA.get(prod.file_key, "arrayBuffer") : null;
+  if (!obj) return page(c.env, pub, d.gone, d.missing);
+  const fname = (prod.file_name || "download").replace(/[\r\n"\\]/g, "_");
+  const ascii = fname.replace(/[^\x20-\x7e]/g, "_");
+  return new Response(c.req.method === "HEAD" ? null : obj, {
+    headers: {
+      "content-type": prod.file_type || "application/octet-stream",
+      "content-length": String(obj.byteLength),
+      "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fname)}`,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      ...nocache,
+    },
+  });
 });

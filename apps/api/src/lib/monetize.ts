@@ -107,7 +107,7 @@ export async function syncAccount(env: Env, pa: PayoutAccountRow) {
 }
 
 /** Events the webhook endpoint on the creator's account listens to. */
-export const CREATOR_EVENTS = ["account.updated", "checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"];
+export const CREATOR_EVENTS = ["account.updated", "checkout.session.completed", "checkout.session.async_payment_succeeded", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "charge.refunded"];
 export const creatorHookUrl = (env: Env, accountId: string) => `${env.PUBLIC_URL.replace(/\/$/, "")}/hooks/stripe-creator/${accountId}`;
 
 export async function createCreatorWebhook(env: Env, key: string, accountId: string) {

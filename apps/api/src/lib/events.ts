@@ -3,7 +3,7 @@ import type { Env } from "../env";
 import { enqueueCustomerEvent } from "./webhooks";
 
 export const EMAIL_EVENTS = ["email.delivered", "email.delivery_delayed", "email.bounced", "email.held", "email.opened", "email.clicked", "email.complained"] as const;
-export const APP_EVENTS = ["contact.created", "contact.tagged", "contact.unsubscribed", "contact.page_visited", "form.submitted", "order.created", "cart.abandoned", "deal.stage_changed", "deal.won", "deal.lost", "referral.confirmed", "referral.reward_earned", "poll.responded", "paid_subscription.created", "paid_subscription.updated", "paid_subscription.canceled"] as const;
+export const APP_EVENTS = ["contact.created", "contact.tagged", "contact.unsubscribed", "contact.page_visited", "form.submitted", "order.created", "cart.abandoned", "deal.stage_changed", "deal.won", "deal.lost", "referral.confirmed", "referral.reward_earned", "poll.responded", "paid_subscription.created", "paid_subscription.updated", "paid_subscription.canceled", "product.purchased", "tip.received", "payment.refunded"] as const;
 export const EVENTS = [...EMAIL_EVENTS, ...APP_EVENTS] as const;
 export type EventType = (typeof EVENTS)[number];
 
@@ -32,6 +32,9 @@ export const SAMPLES: Record<EventType, Record<string, unknown>> = {
   "paid_subscription.created": { publication_id: "pub_example", subscription_id: "sub_example", email: "ana@example.com", tier_id: "tier_example", status: "active", amount_cents: 1990, currency: "brl", interval: "month", created_at: T },
   "paid_subscription.updated": { publication_id: "pub_example", subscription_id: "sub_example", email: "ana@example.com", tier_id: "tier_example", status: "past_due", amount_cents: 1990, currency: "brl", interval: "month", created_at: T },
   "paid_subscription.canceled": { publication_id: "pub_example", subscription_id: "sub_example", email: "ana@example.com", tier_id: "tier_example", status: "canceled", amount_cents: 1990, currency: "brl", interval: "month", created_at: T },
+  "product.purchased": { publication_id: "pub_example", payment_id: "pay_example", product_id: "dp_example", product: "Planilha de finanças", email: "ana@example.com", amount_cents: 2900, currency: "brl", created_at: T },
+  "tip.received": { publication_id: "pub_example", payment_id: "pay_example", email: "ana@example.com", amount_cents: 1000, currency: "brl", created_at: T },
+  "payment.refunded": { publication_id: "pub_example", payment_id: "pay_example", kind: "product", product_id: "dp_example", email: "ana@example.com", amount_cents: 2900, currency: "brl", created_at: T },
 };
 
 /** Fire-and-forget event to the account's webhooks / Zapier / Make subscriptions. */

@@ -530,6 +530,9 @@ publications.delete("/:id", async (c) => {
   const p = c.get("principal");
   const cur = await ownPub(c.env, c.req.param("id"), p.accountId);
   if (cur.domain_ref && saasReady(c.env)) await cf(c.env, "DELETE", `/custom_hostnames/${cur.domain_ref}`).catch(() => null);
+  // Digital product files live in the private media store; the sales records stay for the creator's books.
+  const files = await c.env.DB.prepare("SELECT file_key FROM digital_products WHERE publication_id = ? AND file_key IS NOT NULL").bind(cur.id).all<{ file_key: string }>();
+  await Promise.all(files.results.map((f) => c.env.MEDIA?.delete(f.file_key).catch(() => null)));
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM posts WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("UPDATE broadcasts SET web_publication_id = NULL WHERE web_publication_id = ?").bind(cur.id),
@@ -539,6 +542,8 @@ publications.delete("/:id", async (c) => {
     c.env.DB.prepare("DELETE FROM recommendation_signups WHERE recommendation_id IN (SELECT id FROM recommendations WHERE publication_id = ? OR recommended_id = ?)").bind(cur.id, cur.id),
     c.env.DB.prepare("DELETE FROM recommendations WHERE publication_id = ? OR recommended_id = ?").bind(cur.id, cur.id),
     c.env.DB.prepare("UPDATE polls SET publication_id = NULL WHERE publication_id = ?").bind(cur.id),
+    c.env.DB.prepare("DELETE FROM digital_products WHERE publication_id = ?").bind(cur.id),
+    c.env.DB.prepare("DELETE FROM tip_settings WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("DELETE FROM publications WHERE id = ?").bind(cur.id),
   ]);
   return c.json({ object: "publication", id: cur.id, deleted: true });

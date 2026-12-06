@@ -110,7 +110,7 @@ describe("newsletter websites", () => {
     expect(home.status).toBe(200);
     expect(home.csp).toContain("default-src 'none'");
     expect(home.csp).not.toContain("script-src");
-    expect(home.csp).toContain("form-action https://api.novamail.nexaclouds.online");
+    expect(home.csp).toContain("form-action 'self' https://api.novamail.nexaclouds.online");
     expect(home.text).toContain("5 ideas to sell more at Christmas");
     expect(home.text).toContain(`action="https://api.novamail.nexaclouds.online/f/${pub.form_id}/submit"`);
     expect(home.text).toContain('"@type":"Blog"');

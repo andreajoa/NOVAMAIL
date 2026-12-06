@@ -9,6 +9,7 @@ import { postUrl, siteUrl, type PostRow, type PublicationRow } from "./publicati
 import { parseMilestones, programFor, referralCount } from "../lib/growth";
 import { recommendationsFor } from "./growth-public";
 import { hit } from "./forms";
+import { downloadUrl, liveProducts, recordSessionById, tipSettings, type ProductRow } from "../lib/shop";
 import { activeSubFor, applySubscription, creatorCall, liveTiers, money, payoutAccount, portalConfig, READER_COOKIE, readerFromCookie, readerToken, readReaderToken, SESSION_TTL, type PaidSubRow, type TierRow } from "../lib/monetize";
 
 type Pub = PublicationRow & { plan: string; account_status: string };
@@ -24,6 +25,16 @@ const L = {
   es: { latest: "Últimas ediciones", subscribe: "Suscribirme", email: "Tu correo", read: "Leer", older: "Ediciones anteriores", newer: "Ediciones más nuevas", links: "Enlaces", home: "Inicio", notFound: "Página no encontrada", notFoundText: "Esta página no existe o fue eliminada.", back: "Volver al boletín", empty: "Aún no hay ediciones publicadas. Suscríbete para recibir la primera.", more: "Más ediciones", share: "Compartir", rss: "RSS", views: "vistas", powered: "Powered by", invited: "Un amigo te invitó. Suscríbete abajo — es gratis.", hubTitle: "Tu enlace de referencia", hubLead: "Comparte tu enlace. Cuando un amigo se suscribe y confirma el correo, cuenta para ti.", referrals: (n: number) => `${n} ${n === 1 ? "referencia" : "referencias"}`, unlocked: "Desbloqueado", left: (n: number) => `faltan ${n}`, recs: "Recomendaciones", recsLead: "Boletines que leemos y recomendamos.", visit: "Visitar", hubFor: "Progreso de" },
 } as const;
 type Lang = keyof typeof L;
+
+/** Shop and tips (phase 4b). */
+const S = {
+  en: { shop: "Shop", shopLead: (n: string) => `Digital products from ${n}. Pay once, get it by e-mail right away.`, buy: "Buy", details: "Details", tip: "Tip", tipTitle: (n: string) => `Support ${n}`, tipLead: "Enjoy this newsletter? Send a tip. Any amount helps keep it going.", other: "Other amount", send: "Send tip", thanks: "Thank you!", thanksProduct: "Payment confirmed. Your purchase is ready below, and the link is also in your e-mail.", download: "Download", open: "Open your purchase", thanksTip: "Your tip arrived. Thank you for supporting this newsletter!", pending: "Waiting for the payment", pendingText: "Pix and bank slips can take a little while. As soon as it's confirmed, you'll get an e-mail.", unavailable: "Payments are not available right now. Please try again later.", minTip: (v: string) => `The minimum tip is ${v}.`, delivery: { file: "Instant download", link: "Instant access by link" } as Record<string, string>, back: "Back to the shop" },
+  "pt-BR": { shop: "Loja", shopLead: (n: string) => `Produtos digitais de ${n}. Pague uma vez e receba na hora por e-mail.`, buy: "Comprar", details: "Detalhes", tip: "Gorjeta", tipTitle: (n: string) => `Apoie ${n}`, tipLead: "Gosta desta newsletter? Mande uma gorjeta. Qualquer valor ajuda a mantê-la.", other: "Outro valor", send: "Enviar gorjeta", thanks: "Obrigado!", thanksProduct: "Pagamento confirmado. Sua compra está aqui embaixo, e o link também foi para o seu e-mail.", download: "Baixar", open: "Abrir sua compra", thanksTip: "Sua gorjeta chegou. Obrigado por apoiar esta newsletter!", pending: "Aguardando o pagamento", pendingText: "Pix e boleto podem levar um tempinho. Assim que confirmar, você recebe um e-mail.", unavailable: "Os pagamentos não estão disponíveis agora. Tente de novo mais tarde.", minTip: (v: string) => `A gorjeta mínima é ${v}.`, delivery: { file: "Download na hora", link: "Acesso na hora por link" } as Record<string, string>, back: "Voltar para a loja" },
+  es: { shop: "Tienda", shopLead: (n: string) => `Productos digitales de ${n}. Paga una vez y recíbelo al instante por correo.`, buy: "Comprar", details: "Detalles", tip: "Propina", tipTitle: (n: string) => `Apoya a ${n}`, tipLead: "¿Te gusta este boletín? Envía una propina. Cualquier monto ayuda.", other: "Otro monto", send: "Enviar propina", thanks: "¡Gracias!", thanksProduct: "Pago confirmado. Tu compra está abajo, y el enlace también llegó a tu correo.", download: "Descargar", open: "Abrir tu compra", thanksTip: "Tu propina llegó. ¡Gracias por apoyar este boletín!", pending: "Esperando el pago", pendingText: "Algunos métodos de pago tardan un poco. Cuando se confirme, recibirás un correo.", unavailable: "Los pagos no están disponibles ahora. Inténtalo más tarde.", minTip: (v: string) => `La propina mínima es ${v}.`, delivery: { file: "Descarga inmediata", link: "Acceso inmediato por enlace" } as Record<string, string>, back: "Volver a la tienda" },
+} as const;
+
+/** Extra menu entries per request (shop / tip), so every page of the site shows them without threading flags. */
+const NAV_EXTRA = new WeakMap<object, { shop: boolean; tip: boolean }>();
 
 const M = {
   en: { upgrade: "Upgrade", plans: "Choose your plan", plansLead: "Support this newsletter and read every edition.", month: "month", year: "year", monthly: "Monthly", yearly: "Yearly", save: (n: number) => `save ${n}%`, trial: (n: number) => `${n}-day free trial`, choose: "Subscribe", paid: "Paid", lockedTitle: "This post is for paid subscribers", lockedText: "Subscribe to read the rest and every paid edition.", seePlans: "See the plans", have: "Already a paid subscriber?", signIn: "Sign in", loginTitle: "Sign in", loginLead: "Type the e-mail you used to subscribe. We'll send you a sign-in link.", sendLink: "Send me the link", account: "My subscription", signedAs: "Signed in as", manage: "Manage subscription (card, plan, cancel)", signOut: "Sign out", noSub: "No paid subscription for this e-mail.", renews: "Renews on", ends: "Ends on", trialEnds: "Free trial until", status: { trialing: "Free trial", active: "Active", past_due: "Payment pending", canceled: "Canceled", unpaid: "Unpaid", incomplete: "Incomplete", incomplete_expired: "Expired", paused: "Paused" } as Record<string, string>, welcome: "Welcome aboard!", welcomeText: "Your subscription is active. Paid posts open on this device; on another device, use “Sign in” with the same e-mail.", processing: "Payment received — we're finishing it", processingText: "It takes a few seconds. Refresh this page in a moment.", coupon: (c: string, off: string) => `Coupon ${c}: ${off} off`, unavailable: "Subscriptions are not available right now. Please try again later.", linkExpired: "This sign-in link has expired or was already used. Ask for a new one.", readPost: "Read the post" },
@@ -97,6 +108,8 @@ function shell(o: { pub: Pub; base: string; lang: Lang; title: string; descripti
     ...o.pages.map((p) => `<a href="${esc(o.base)}/${esc(p.slug)}">${esc(p.title)}</a>`),
     ...(links.length ? [`<a href="${esc(o.base)}/links">${t.links}</a>`] : []),
     ...(o.recs ? [`<a href="${esc(o.base)}/recommendations">${t.recs}</a>`] : []),
+    ...(NAV_EXTRA.get(o.pub)?.shop ? [`<a href="${esc(o.base)}/shop">${S[o.lang].shop}</a>`] : []),
+    ...(NAV_EXTRA.get(o.pub)?.tip ? [`<a href="${esc(o.base)}/tip">${S[o.lang].tip}</a>`] : []),
     ...(o.reader ? [`<a href="${esc(o.base)}/account">${M[o.lang].account}</a>`] : o.paid ? [`<a href="${esc(o.base)}/upgrade" style="color:var(--acc);font-weight:650">${M[o.lang].upgrade}</a>`] : []),
   ].join("");
   const socialHtml = Object.entries(socials)
@@ -129,7 +142,7 @@ function headers(env: Env, extra: Record<string, string> = {}) {
   const formOrigin = new URL(env.PUBLIC_URL).origin;
   return {
     "content-type": "text/html; charset=utf-8",
-    "content-security-policy": `default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:; form-action ${formOrigin}; base-uri 'none'; frame-ancestors 'none'`,
+    "content-security-policy": `default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:; form-action 'self' ${formOrigin}; base-uri 'none'; frame-ancestors 'none'`,
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
     "cache-control": "public, max-age=60, s-maxage=120",
@@ -182,6 +195,11 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
   const pa = await payoutAccount(env, pub.account_id);
   const tiers = pa?.charges_enabled && pa.webhook_id ? await liveTiers(env, pub.id) : [];
   const paidOn = tiers.length > 0;
+  const sellOn = !!(pa?.charges_enabled && pa.webhook_id);
+  const products = sellOn ? await liveProducts(env, pub.id) : [];
+  const tips = sellOn ? await tipSettings(env, pub.id) : null;
+  const tipOn = !!tips?.enabled;
+  NAV_EXTRA.set(pub, { shop: products.length > 0, tip: tipOn });
   const reader = await readReaderToken(env, readerFromCookie(req), pub.id, "session");
   const m = M[lang];
   const invited = ref ? `<p class="invited" style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--soft);font-weight:600">🎁 ${esc(t.invited)}</p>` : "";
@@ -205,6 +223,8 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     const rows = await env.DB.prepare("SELECT kind, slug, published_at, updated_at FROM posts WHERE publication_id = ? AND status = 'published' AND published_at <= ? ORDER BY published_at DESC LIMIT 5000").bind(pub.id, now).all<Pick<PostRow, "kind" | "slug" | "published_at" | "updated_at">>();
     const urls = [`<url><loc>${xml(root)}/</loc></url>`, ...rows.results.map((p) => `<url><loc>${xml(postUrl(env, pub, p))}</loc><lastmod>${new Date(Math.max(p.updated_at, p.published_at ?? 0)).toISOString()}</lastmod></url>`)];
     if (JSON.parse(pub.links || "[]").length) urls.push(`<url><loc>${xml(root)}/links</loc></url>`);
+    if (products.length) urls.push(`<url><loc>${xml(root)}/shop</loc></url>`, ...products.map((p) => `<url><loc>${xml(root)}/shop/${xml(p.id)}</loc><lastmod>${new Date(p.updated_at).toISOString()}</lastmod></url>`));
+    if (tipOn) urls.push(`<url><loc>${xml(root)}/tip</loc></url>`);
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" } });
   }
 
@@ -282,7 +302,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
 
   // ----- paid newsletter: plans, checkout, welcome, reader sign-in and account -----
   // These open payment sessions or set cookies: only a real GET (a HEAD or prefetch must not).
-  if (req && req.method !== "GET" && /^\/(subscribe|welcome|auth|logout|account)(\/|$)/.test(path)) return new Response(null, { status: 405, headers: { allow: "GET" } });
+  if (req && req.method !== "GET" && /^\/(subscribe|welcome|auth|logout|account|buy|tip\/pay|thanks)(\/|$)/.test(path)) return new Response(null, { status: 405, headers: { allow: "GET" } });
   const page = (title: string, bodyHtml: string, extra: Record<string, string> = {}, status = 200) =>
     new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${title} · ${pub.name}`, description: m.plansLead, canonical: `${root}/upgrade`, noindex: true, body: bodyHtml }), { status, headers: headers(env, { "cache-control": "no-store", ...extra }) });
   const note = (title: string, text: string, link?: [string, string]) => page(title, `<section class="hero"><h1>${esc(title)}</h1><p>${esc(text)}</p>${link ? `<p><a class="btn" href="${esc(link[0])}">${esc(link[1])}</a></p>` : ""}</section>`);
@@ -405,6 +425,77 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
       .join("");
     const body = `<section class="hero" style="padding-bottom:6px"><h1>${esc(m.account)}</h1><p>${esc(m.signedAs)} <b>${esc(reader)}</b></p></section>${rows || `<p style="text-align:center;color:var(--mut)">${esc(m.noSub)}</p>`}<p style="text-align:center">${subs.results.some((x) => x.stripe_customer) ? `<a class="btn" href="${esc(base)}/account/portal" rel="nofollow">${esc(m.manage)}</a> ` : paidOn ? `<a class="btn" href="${esc(base)}/upgrade">${esc(m.seePlans)}</a> ` : ""}</p><p style="text-align:center"><a href="${esc(base)}/logout">${esc(m.signOut)}</a></p>`;
     return page(m.account, body);
+  }
+
+
+  // ---------------------------------------------------------------- shop & tips (phase 4b)
+  const sm = S[lang];
+  const locale = lang === "pt-BR" ? "pt-BR" : lang === "es" ? "es" : "en";
+  const checkout = async (body: Record<string, string | number | undefined>, back: string) => {
+    const ip = req?.headers.get("cf-connecting-ip") ?? "0.0.0.0";
+    if (!pa || BOT_UA.test(req?.headers.get("user-agent") ?? "") || !(await hit(env, `checkout-ip:${ip}`, 20))) return note(sm.shop, sm.unavailable, [back, sm.back]);
+    try {
+      const session = await creatorCall<{ url: string }>(env, pa, "POST", "/v1/checkout/sessions", {
+        body: { mode: "payment", success_url: `${root}/thanks?session_id={CHECKOUT_SESSION_ID}`, cancel_url: back, customer_email: reader ?? undefined, locale, "metadata[nm_pub]": pub.id, "payment_intent_data[metadata][nm_pub]": pub.id, ...body },
+      });
+      return new Response(null, { status: 303, headers: { location: session.url, "cache-control": "no-store" } });
+    } catch (e) {
+      console.log(JSON.stringify({ level: "warn", shop_checkout: String(e).slice(0, 300), pub: pub.id }));
+      return note(sm.shop, sm.unavailable, [back, sm.back]);
+    }
+  };
+  const productCard = (p: ProductRow) =>
+    `<div style="border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0;display:grid;gap:14px;grid-template-columns:${p.image_url ? "120px 1fr" : "1fr"};align-items:start;text-align:left">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:12px">` : ""}<div><h2 style="margin:0 0 4px;font-size:21px"><a href="${esc(base)}/shop/${esc(p.id)}" style="text-decoration:none">${esc(p.name)}</a></h2>${p.description ? `<p style="margin:0 0 8px;color:var(--mut)">${esc(excerpt(p.description, 180))}</p>` : ""}<p style="margin:0 0 12px;font-size:14px;color:var(--mut)">⚡ ${esc(sm.delivery[p.delivery])}</p><a class="btn" href="${esc(base)}/buy/${esc(p.id)}" rel="nofollow">${esc(sm.buy)} · ${esc(money(p.price_cents, p.currency, lang))}</a></div></div>`;
+
+  if (path === "/shop") {
+    if (!products.length) return notFound(env, pub, base, lang, pages);
+    const body = `<section class="hero" style="padding-bottom:8px"><h1>${esc(sm.shop)}</h1><p>${esc(sm.shopLead(pub.name))}</p></section>${products.map(productCard).join("")}`;
+    const jsonld = [{ "@context": "https://schema.org", "@type": "ItemList", itemListElement: products.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: `${root}/shop/${p.id}`, name: p.name })) }];
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${sm.shop} · ${pub.name}`, description: sm.shopLead(pub.name).slice(0, 160), canonical: `${root}/shop`, jsonld, body }), { headers: headers(env) });
+  }
+
+  const prodMatch = path.match(/^\/(shop|buy)\/(dp_[A-Za-z0-9_-]{6,40})$/);
+  if (prodMatch) {
+    const p = products.find((x) => x.id === prodMatch[2]);
+    if (!p || !pa) return notFound(env, pub, base, lang, pages);
+    if (prodMatch[1] === "buy") return checkout({ "line_items[0][price]": p.stripe_price!, "line_items[0][quantity]": 1, "metadata[nm_kind]": "product", "metadata[nm_product]": p.id, "payment_intent_data[metadata][nm_product]": p.id }, `${root}/shop/${p.id}`);
+    const desc = (p.description || sm.shopLead(pub.name)).slice(0, 160);
+    const body = `<article><header>${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : ""}<h1>${esc(p.name)}</h1><p class="sub">${esc(money(p.price_cents, p.currency, lang))} · ${esc(sm.delivery[p.delivery])}</p></header>${p.description ? `<div class="content">${p.description.split(/\n{2,}/).map((x) => `<p>${esc(x).replace(/\n/g, "<br>")}</p>`).join("")}</div>` : ""}<p><a class="btn" href="${esc(base)}/buy/${esc(p.id)}" rel="nofollow">${esc(sm.buy)} · ${esc(money(p.price_cents, p.currency, lang))}</a></p></article>`;
+    const jsonld = [{ "@context": "https://schema.org", "@type": "Product", name: p.name, description: desc, ...(p.image_url ? { image: p.image_url } : {}), url: `${root}/shop/${p.id}`, brand: { "@type": "Brand", name: pub.name }, offers: { "@type": "Offer", price: (p.price_cents / 100).toFixed(2), priceCurrency: p.currency.toUpperCase(), availability: "https://schema.org/InStock", url: `${root}/shop/${p.id}` } }];
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${p.name} · ${pub.name}`, description: desc, canonical: `${root}/shop/${p.id}`, image: p.image_url, type: "product", jsonld, body }), { headers: headers(env) });
+  }
+
+  if (path === "/tip" || path === "/tip/pay") {
+    if (!tipOn || !tips) return notFound(env, pub, base, lang, pages);
+    const amounts = JSON.parse(tips.amounts) as number[];
+    const min = 100;
+    if (path === "/tip/pay") {
+      const preset = Number(url.searchParams.get("cents") ?? "");
+      const typed = (url.searchParams.get("amount") ?? "").trim().replace(/\s/g, "");
+      const cents = Number.isInteger(preset) && preset > 0 ? preset : Math.round(Number(typed.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) * 100);
+      if (!Number.isFinite(cents) || cents < min || cents > 1_000_000) return note(sm.tipTitle(pub.name), sm.minTip(money(min, tips.currency, lang)), [`${base}/tip`, sm.tip]);
+      return checkout({ submit_type: "donate", "line_items[0][quantity]": 1, "line_items[0][price_data][currency]": tips.currency, "line_items[0][price_data][unit_amount]": cents, "line_items[0][price_data][product_data][name]": `${sm.tip} · ${pub.name}`.slice(0, 250), "metadata[nm_kind]": "tip" }, `${root}/tip`);
+    }
+    const buttons = amounts.map((a) => `<a class="btn" style="margin:6px" href="${esc(base)}/tip/pay?cents=${a}" rel="nofollow">${esc(money(a, tips.currency, lang))}</a>`).join("");
+    const other = `<form method="get" action="${esc(base)}/tip/pay" class="sub" style="margin-top:18px"><input type="text" name="amount" inputmode="decimal" required maxlength="10" placeholder="${esc(sm.other)} (${esc(tips.currency.toUpperCase())})" aria-label="${esc(sm.other)}" style="flex:1 1 180px;min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:11px 14px;font:inherit;font-size:16px"><button class="btn" type="submit">${esc(sm.send)}</button></form>`;
+    const body = `<section class="hero"><h1>☕ ${esc(sm.tipTitle(pub.name))}</h1><p>${esc(tips.message || sm.tipLead)}</p><div>${buttons}</div>${other}</section>`;
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${sm.tipTitle(pub.name)}`, description: (tips.message || sm.tipLead).slice(0, 160), canonical: `${root}/tip`, body }), { headers: headers(env) });
+  }
+
+  if (path === "/thanks") {
+    const sid = url.searchParams.get("session_id") ?? "";
+    if (!pa || !/^cs_[A-Za-z0-9_]{8,200}$/.test(sid)) return notFound(env, pub, base, lang, pages);
+    try {
+      const { session, payment } = await recordSessionById(env, pa, sid);
+      if (session.metadata?.nm_pub !== pub.id || session.mode !== "payment") return notFound(env, pub, base, lang, pages);
+      if (!payment) return note(sm.pending, sm.pendingText);
+      if (payment.kind === "tip") return note(sm.thanks, sm.thanksTip, [`${base}/`, pub.name]);
+      const prod = await env.DB.prepare("SELECT * FROM digital_products WHERE id = ?").bind(payment.product_id ?? "").first<ProductRow>();
+      return note(sm.thanks, sm.thanksProduct, [await downloadUrl(env, payment.id), prod?.delivery === "link" ? sm.open : sm.download]);
+    } catch (e) {
+      console.log(JSON.stringify({ level: "warn", shop_thanks: String(e).slice(0, 300), pub: pub.id }));
+      return note(sm.pending, sm.pendingText);
+    }
   }
 
   if (path === "/links") {

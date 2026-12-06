@@ -41,6 +41,7 @@ export { NovaDB } from "./lib/dodb";
 import { publications, refreshPendingSiteDomains } from "./routes/publications";
 import { growthPublications, polls } from "./routes/growth";
 import { monetize, monetizePublications } from "./routes/monetize";
+import { shopPublications } from "./routes/shop";
 import { publicMonetize, stripeCreatorHooks } from "./routes/monetize-public";
 import { publicGrowth } from "./routes/growth-public";
 import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath } from "./routes/newsletter-site";
@@ -156,6 +157,7 @@ for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usa
 }
 app.route("/publications", publications);
 app.route("/publications", monetizePublications);
+app.route("/publications", shopPublications);
 app.route("/publications", growthPublications);
 app.route("/polls", polls);
 app.route("/monetize", monetize);
