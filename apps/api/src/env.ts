@@ -56,6 +56,8 @@ export interface Env {
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<any> };
   OWNER_TOKEN: string; // platform-owner token for /admin routes
   STRIPE_SECRET_KEY?: string;
+  /** Connect client id (ca_…): lets creators connect a Stripe account they already have (OAuth). Optional. */
+  STRIPE_CONNECT_CLIENT_ID?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_PRICE_STARTER?: string;
   STRIPE_PRICE_STARTER_YEAR?: string;

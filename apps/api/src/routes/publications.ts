@@ -54,6 +54,8 @@ export interface PostRow {
   text: string | null;
   broadcast_id: string | null;
   status: "draft" | "published";
+  /** Website access: everyone, or paid subscribers only (others see a preview and the upgrade box). */
+  access: "free" | "paid";
   seo_title: string | null;
   seo_description: string | null;
   views: number;
@@ -104,6 +106,7 @@ const postInput = z
     template_id: z.string().max(64).optional(),
     broadcast_id: z.string().max(64).optional(),
     status: z.enum(["draft", "published"]).optional(),
+    access: z.enum(["free", "paid"]).optional(),
     /** Publish later: the post appears on the site only from this moment (ms or ISO date). */
     published_at: z.union([z.number().int(), z.iso.datetime({ offset: true })]).optional(),
     seo_title: z.string().max(70).optional().nullable(),
@@ -166,6 +169,7 @@ function postPublic(env: Env, pub: PublicationRow, r: PostRow, withBody = false)
     cover_url: r.cover_url,
     broadcast_id: r.broadcast_id,
     status: r.status,
+    access: r.access ?? "free",
     live,
     url: postUrl(env, pub, r),
     seo_title: r.seo_title,
@@ -640,9 +644,9 @@ publications.post("/:id/posts", async (c) => {
   const publishedAt = d.status === "published" ? (when ?? now) : (when ?? null);
   const id = prefixedId("post");
   await c.env.DB.prepare(
-    "INSERT INTO posts (id, account_id, publication_id, kind, slug, title, subtitle, cover_url, html, text, broadcast_id, status, seo_title, seo_description, published_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO posts (id, account_id, publication_id, kind, slug, title, subtitle, cover_url, html, text, broadcast_id, status, access, seo_title, seo_description, published_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
   )
-    .bind(id, p.accountId, pub.id, d.kind, slug, d.title, d.subtitle ?? null, d.cover_url ?? null, body.html, body.text, d.broadcast_id ?? null, d.status, d.seo_title ?? null, d.seo_description ?? null, publishedAt, now, now)
+    .bind(id, p.accountId, pub.id, d.kind, slug, d.title, d.subtitle ?? null, d.cover_url ?? null, body.html, body.text, d.broadcast_id ?? null, d.status, d.access ?? "free", d.seo_title ?? null, d.seo_description ?? null, publishedAt, now, now)
     .run();
   const row = await c.env.DB.prepare("SELECT * FROM posts WHERE id = ?").bind(id).first<PostRow>();
   const out = postPublic(c.env, pub, row!, true);
@@ -675,7 +679,7 @@ publications.patch("/:id/posts/:postId", async (c) => {
   if (when !== undefined && !Number.isFinite(when)) throw errors.validation("published_at must be a date.");
   const publishedAt = when ?? (status === "published" ? (cur.published_at ?? Date.now()) : cur.published_at);
   await c.env.DB.prepare(
-    "UPDATE posts SET slug = ?, title = ?, subtitle = ?, cover_url = ?, html = ?, text = ?, status = ?, seo_title = ?, seo_description = ?, published_at = ?, updated_at = ? WHERE id = ?",
+    "UPDATE posts SET slug = ?, title = ?, subtitle = ?, cover_url = ?, html = ?, text = ?, status = ?, access = ?, seo_title = ?, seo_description = ?, published_at = ?, updated_at = ? WHERE id = ?",
   )
     .bind(
       slug,
@@ -685,6 +689,7 @@ publications.patch("/:id/posts/:postId", async (c) => {
       body?.html ?? cur.html,
       body?.text ?? cur.text,
       status,
+      d.access ?? cur.access ?? "free",
       d.seo_title !== undefined ? d.seo_title : cur.seo_title,
       d.seo_description !== undefined ? d.seo_description : cur.seo_description,
       publishedAt,

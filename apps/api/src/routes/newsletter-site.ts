@@ -8,6 +8,8 @@ import { INDEXNOW_KEY } from "../site/index";
 import { postUrl, siteUrl, type PostRow, type PublicationRow } from "./publications";
 import { parseMilestones, programFor, referralCount } from "../lib/growth";
 import { recommendationsFor } from "./growth-public";
+import { hit } from "./forms";
+import { activeSubFor, applySubscription, liveTiers, money, payoutAccount, portalConfig, READER_COOKIE, readerFromCookie, readerToken, readReaderToken, SESSION_TTL, stripeCall, type PaidSubRow, type TierRow } from "../lib/monetize";
 
 type Pub = PublicationRow & { plan: string; account_status: string };
 
@@ -22,6 +24,29 @@ const L = {
   es: { latest: "Últimas ediciones", subscribe: "Suscribirme", email: "Tu correo", read: "Leer", older: "Ediciones anteriores", newer: "Ediciones más nuevas", links: "Enlaces", home: "Inicio", notFound: "Página no encontrada", notFoundText: "Esta página no existe o fue eliminada.", back: "Volver al boletín", empty: "Aún no hay ediciones publicadas. Suscríbete para recibir la primera.", more: "Más ediciones", share: "Compartir", rss: "RSS", views: "vistas", powered: "Powered by", invited: "Un amigo te invitó. Suscríbete abajo — es gratis.", hubTitle: "Tu enlace de referencia", hubLead: "Comparte tu enlace. Cuando un amigo se suscribe y confirma el correo, cuenta para ti.", referrals: (n: number) => `${n} ${n === 1 ? "referencia" : "referencias"}`, unlocked: "Desbloqueado", left: (n: number) => `faltan ${n}`, recs: "Recomendaciones", recsLead: "Boletines que leemos y recomendamos.", visit: "Visitar", hubFor: "Progreso de" },
 } as const;
 type Lang = keyof typeof L;
+
+const M = {
+  en: { upgrade: "Upgrade", plans: "Choose your plan", plansLead: "Support this newsletter and read every edition.", month: "month", year: "year", monthly: "Monthly", yearly: "Yearly", save: (n: number) => `save ${n}%`, trial: (n: number) => `${n}-day free trial`, choose: "Subscribe", paid: "Paid", lockedTitle: "This post is for paid subscribers", lockedText: "Subscribe to read the rest and every paid edition.", seePlans: "See the plans", have: "Already a paid subscriber?", signIn: "Sign in", loginTitle: "Sign in", loginLead: "Type the e-mail you used to subscribe. We'll send you a sign-in link.", sendLink: "Send me the link", account: "My subscription", signedAs: "Signed in as", manage: "Manage subscription (card, plan, cancel)", signOut: "Sign out", noSub: "No paid subscription for this e-mail.", renews: "Renews on", ends: "Ends on", trialEnds: "Free trial until", status: { trialing: "Free trial", active: "Active", past_due: "Payment pending", canceled: "Canceled", unpaid: "Unpaid", incomplete: "Incomplete", incomplete_expired: "Expired", paused: "Paused" } as Record<string, string>, welcome: "Welcome aboard!", welcomeText: "Your subscription is active. Paid posts open on this device; on another device, use “Sign in” with the same e-mail.", processing: "Payment received — we're finishing it", processingText: "It takes a few seconds. Refresh this page in a moment.", coupon: (c: string, off: string) => `Coupon ${c}: ${off} off`, unavailable: "Subscriptions are not available right now. Please try again later.", linkExpired: "This sign-in link has expired or was already used. Ask for a new one.", readPost: "Read the post" },
+  "pt-BR": { upgrade: "Assinar", plans: "Escolha seu plano", plansLead: "Apoie esta newsletter e leia todas as edições.", month: "mês", year: "ano", monthly: "Mensal", yearly: "Anual", save: (n: number) => `economize ${n}%`, trial: (n: number) => `${n} dias grátis`, choose: "Assinar", paid: "Pago", lockedTitle: "Este post é para assinantes pagos", lockedText: "Assine para ler o resto e todas as edições pagas.", seePlans: "Ver os planos", have: "Já é assinante pago?", signIn: "Entrar", loginTitle: "Entrar", loginLead: "Digite o e-mail que você usou para assinar. Vamos mandar um link de acesso.", sendLink: "Enviar o link", account: "Minha assinatura", signedAs: "Conectado como", manage: "Gerenciar assinatura (cartão, plano, cancelar)", signOut: "Sair", noSub: "Nenhuma assinatura paga neste e-mail.", renews: "Renova em", ends: "Termina em", trialEnds: "Teste grátis até", status: { trialing: "Teste grátis", active: "Ativa", past_due: "Pagamento pendente", canceled: "Cancelada", unpaid: "Não paga", incomplete: "Incompleta", incomplete_expired: "Expirada", paused: "Pausada" } as Record<string, string>, welcome: "Boas-vindas!", welcomeText: "Sua assinatura está ativa. Os posts pagos já abrem neste aparelho; em outro, use “Entrar” com o mesmo e-mail.", processing: "Pagamento recebido — estamos finalizando", processingText: "Leva alguns segundos. Atualize esta página daqui a pouco.", coupon: (c: string, off: string) => `Cupom ${c}: ${off} de desconto`, unavailable: "As assinaturas não estão disponíveis agora. Tente de novo mais tarde.", linkExpired: "Este link de acesso expirou ou já foi usado. Peça um novo.", readPost: "Ler o post" },
+  es: { upgrade: "Suscribirme", plans: "Elige tu plan", plansLead: "Apoya este boletín y lee todas las ediciones.", month: "mes", year: "año", monthly: "Mensual", yearly: "Anual", save: (n: number) => `ahorra ${n}%`, trial: (n: number) => `${n} días gratis`, choose: "Suscribirme", paid: "De pago", lockedTitle: "Este post es para suscriptores de pago", lockedText: "Suscríbete para leer el resto y todas las ediciones de pago.", seePlans: "Ver los planes", have: "¿Ya tienes suscripción de pago?", signIn: "Entrar", loginTitle: "Entrar", loginLead: "Escribe el correo con el que te suscribiste. Te enviaremos un enlace de acceso.", sendLink: "Enviar el enlace", account: "Mi suscripción", signedAs: "Conectado como", manage: "Gestionar suscripción (tarjeta, plan, cancelar)", signOut: "Salir", noSub: "No hay suscripción de pago con este correo.", renews: "Se renueva el", ends: "Termina el", trialEnds: "Prueba gratis hasta", status: { trialing: "Prueba gratis", active: "Activa", past_due: "Pago pendiente", canceled: "Cancelada", unpaid: "Impaga", incomplete: "Incompleta", incomplete_expired: "Expirada", paused: "Pausada" } as Record<string, string>, welcome: "¡Bienvenido!", welcomeText: "Tu suscripción está activa. Los posts de pago ya se abren en este dispositivo; en otro, usa “Entrar” con el mismo correo.", processing: "Pago recibido: lo estamos terminando", processingText: "Tarda unos segundos. Actualiza esta página en un momento.", coupon: (c: string, off: string) => `Cupón ${c}: ${off} de descuento`, unavailable: "Las suscripciones no están disponibles ahora. Inténtalo más tarde.", linkExpired: "Este enlace de acceso expiró o ya se usó. Pide uno nuevo.", readPost: "Leer el post" },
+} as const;
+
+/** The first blocks of a paid post, shown to everyone (search engines included) before the paywall. */
+function teaser(html: string) {
+  if (!/<table\b/i.test(html)) {
+    const ends = [...html.matchAll(/<\/(?:p|h2|h3|blockquote|ul|ol|figure)>/gi)];
+    if (ends.length >= 2) {
+      const cut = ends[Math.min(2, ends.length - 2)]!;
+      return html.slice(0, cut.index! + cut[0].length);
+    }
+  }
+  return `<p>${esc(excerpt(html, 420))}</p>`;
+}
+
+/** What anyone may see of a post: the whole thing, or only the open start of a paid one. */
+const openHtml = (p: { access?: string | null; html: string }) => (p.access === "paid" ? teaser(p.html) : p.html);
+
+const readerCookie = (base: string, token: string, maxAge: number) => `${READER_COOKIE}=${token}; Path=${base || "/"}; Max-Age=${Math.floor(maxAge / 1000)}; HttpOnly; Secure; SameSite=Lax`;
 const langOf = (p: Pick<PublicationRow, "language">): Lang => (p.language in L ? (p.language as Lang) : "en");
 
 const fmtDate = (ms: number | null, lang: Lang) => (ms ? new Intl.DateTimeFormat(lang, { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(ms)) : "");
@@ -63,7 +88,7 @@ footer.bot{border-top:1px solid var(--line);margin-top:48px}footer.bot .w{displa
 .badge{display:inline-flex;align-items:center;gap:6px}.badge b{color:var(--fg)}
 .nf{text-align:center;padding:80px 0}`;
 
-function shell(o: { pub: Pub; base: string; lang: Lang; title: string; description: string; canonical: string; body: string; image?: string | null; type?: string; jsonld?: unknown[]; noindex?: boolean; pages: { slug: string; title: string }[]; recs?: boolean }) {
+function shell(o: { pub: Pub; base: string; lang: Lang; title: string; description: string; canonical: string; body: string; image?: string | null; type?: string; jsonld?: unknown[]; noindex?: boolean; pages: { slug: string; title: string }[]; recs?: boolean; paid?: boolean; reader?: boolean }) {
   const t = L[o.lang];
   const links = JSON.parse(o.pub.links || "[]") as unknown[];
   const socials = JSON.parse(o.pub.socials || "{}") as Record<string, string>;
@@ -72,6 +97,7 @@ function shell(o: { pub: Pub; base: string; lang: Lang; title: string; descripti
     ...o.pages.map((p) => `<a href="${esc(o.base)}/${esc(p.slug)}">${esc(p.title)}</a>`),
     ...(links.length ? [`<a href="${esc(o.base)}/links">${t.links}</a>`] : []),
     ...(o.recs ? [`<a href="${esc(o.base)}/recommendations">${t.recs}</a>`] : []),
+    ...(o.reader ? [`<a href="${esc(o.base)}/account">${M[o.lang].account}</a>`] : o.paid ? [`<a href="${esc(o.base)}/upgrade" style="color:var(--acc);font-weight:650">${M[o.lang].upgrade}</a>`] : []),
   ].join("");
   const socialHtml = Object.entries(socials)
     .filter(([, u]) => /^https:\/\//.test(u))
@@ -152,6 +178,12 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
   // ?ref=<code>: someone shared their referral link. Keep the code on the sign-up forms of this visit.
   const refParam = (url.searchParams.get("ref") ?? "").toLowerCase();
   const ref = /^[a-z0-9]{4,16}$/.test(refParam) && (await env.DB.prepare("SELECT 1 AS x FROM referral_codes WHERE code = ? AND publication_id = ?").bind(refParam, pub.id).first()) ? refParam : null;
+  // Paid newsletter: tiers are on sale once the creator's Stripe account can take payments.
+  const pa = await payoutAccount(env, pub.account_id);
+  const tiers = pa?.charges_enabled ? await liveTiers(env, pub.id) : [];
+  const paidOn = tiers.length > 0;
+  const reader = await readReaderToken(env, readerFromCookie(req), pub.id, "session");
+  const m = M[lang];
   const invited = ref ? `<p class="invited" style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--soft);font-weight:600">🎁 ${esc(t.invited)}</p>` : "";
 
   if (path === "/robots.txt") return new Response(`User-agent: *\nAllow: /\n\nSitemap: ${root}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
@@ -162,7 +194,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     const items = posts.results
       .map((p) => {
         const link = postUrl(env, pub, p);
-        return `<item><title>${xml(p.title)}</title><link>${xml(link)}</link><guid isPermaLink="true">${xml(link)}</guid><pubDate>${new Date(p.published_at!).toUTCString()}</pubDate><description>${xml(p.subtitle || excerpt(p.html, 300))}</description><content:encoded><![CDATA[${p.html.replace(/]]>/g, "]]]]><![CDATA[>")}]]></content:encoded></item>`;
+        return `<item><title>${xml(p.title)}</title><link>${xml(link)}</link><guid isPermaLink="true">${xml(link)}</guid><pubDate>${new Date(p.published_at!).toUTCString()}</pubDate><description>${xml(p.subtitle || excerpt(openHtml(p), 300))}</description><content:encoded><![CDATA[${(p.access === "paid" ? `${teaser(p.html)}<p><a href="${link}">${m.lockedTitle} →</a></p>` : p.html).replace(/]]>/g, "]]]]><![CDATA[>")}]]></content:encoded></item>`;
       })
       .join("");
     const body = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>${xml(pub.name)}</title><link>${xml(root)}/</link><atom:link href="${xml(root)}/rss.xml" rel="self" type="application/rss+xml"/><description>${xml(pub.tagline || pub.description || pub.name)}</description><language>${xml(lang)}</language>${pub.logo_url ? `<image><url>${xml(pub.logo_url)}</url><title>${xml(pub.name)}</title><link>${xml(root)}/</link></image>` : ""}${items}</channel></rss>`;
@@ -185,7 +217,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
       .all<PostRow>();
     const posts = rows.results.slice(0, PAGE_SIZE);
     const items = posts
-      .map((p) => `<a class="item" href="${esc(base)}/p/${esc(p.slug)}"><div><h3>${esc(p.title)}</h3><p>${esc(p.subtitle || excerpt(p.html, 170))}</p><small>${esc(fmtDate(p.published_at, lang))}</small></div>${p.cover_url ? `<img src="${esc(p.cover_url)}" alt="" loading="lazy">` : ""}</a>`)
+      .map((p) => `<a class="item" href="${esc(base)}/p/${esc(p.slug)}"><div><h3>${p.access === "paid" ? `<span style="font-size:12px;vertical-align:middle;border:1px solid var(--acc);color:var(--acc);border-radius:99px;padding:1px 8px;margin-right:6px">🔒 ${esc(m.paid)}</span>` : ""}${esc(p.title)}</h3><p>${esc(p.subtitle || excerpt(openHtml(p), 170))}</p><small>${esc(fmtDate(p.published_at, lang))}</small></div>${p.cover_url ? `<img src="${esc(p.cover_url)}" alt="" loading="lazy">` : ""}</a>`)
       .join("");
     const pager = `<div class="pager"><span>${page > 1 ? `<a href="${esc(base)}/${page > 2 ? `?page=${page - 1}` : ""}">← ${t.newer}</a>` : ""}</span><span>${rows.results.length > PAGE_SIZE ? `<a href="${esc(base)}/?page=${page + 1}">${t.older} →</a>` : ""}</span></div>`;
     const hero =
@@ -203,6 +235,8 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
         lang,
         pages,
         recs,
+        paid: paidOn,
+        reader: !!reader,
         body,
         title: page > 1 ? `${pub.name} · ${t.older} (${page})` : pub.tagline ? `${pub.name} — ${pub.tagline}` : pub.name,
         description: desc.slice(0, 160),
@@ -235,7 +269,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
       })
       .join("");
     const body = `<section class="hero"><h1>${esc(t.hubTitle)}</h1><p>${esc(t.hubLead)}</p></section><p style="color:var(--mut);font-size:14px;margin:0 0 6px">${esc(t.hubFor)} ${esc(masked)}</p><p style="font-size:28px;font-weight:800;margin:0 0 12px">${esc(t.referrals(n))}</p><input readonly value="${esc(link)}" aria-label="${esc(t.hubTitle)}" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--soft);color:inherit"><div class="share"><span>${t.share}:</span><a href="https://wa.me/?text=${shareText}%20${shareUrl}" rel="noopener">WhatsApp</a><a href="https://x.com/intent/post?url=${shareUrl}&text=${shareText}" rel="noopener">X</a><a href="https://www.facebook.com/sharer/sharer.php?u=${shareUrl}" rel="noopener">Facebook</a><a href="https://www.linkedin.com/sharing/share-offsite/?url=${shareUrl}" rel="noopener">LinkedIn</a><a href="mailto:?subject=${shareText}&body=${shareUrl}">E-mail</a></div>${steps}`;
-    return new Response(shell({ pub, base, lang, pages, recs, title: `${t.hubTitle} · ${pub.name}`, description: t.hubLead, canonical: `${root}/`, noindex: true, body }), { headers: headers(env, { "cache-control": "no-store" }) });
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${t.hubTitle} · ${pub.name}`, description: t.hubLead, canonical: `${root}/`, noindex: true, body }), { headers: headers(env, { "cache-control": "no-store" }) });
   }
 
   if (path === "/recommendations" && recs) {
@@ -243,14 +277,142 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
       .map((r) => `<a class="item" href="${esc(siteUrl(env, r))}/" rel="noopener"><div><h3>${esc(r.name)}</h3><p>${esc(r.blurb || r.tagline || "")}</p><small>${esc(t.visit)} →</small></div>${r.logo_url ? `<img src="${esc(r.logo_url)}" alt="" loading="lazy" style="width:72px;height:72px;border-radius:16px;object-fit:cover">` : ""}</a>`)
       .join("");
     const body = `<section class="hero"><h1>${esc(t.recs)}</h1><p>${esc(t.recsLead)}</p></section><div class="list">${cards}</div>`;
-    return new Response(shell({ pub, base, lang, pages, recs, title: `${t.recs} · ${pub.name}`, description: `${t.recsLead} ${pub.name}`.slice(0, 160), canonical: `${root}/recommendations`, body }), { headers: headers(env) });
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${t.recs} · ${pub.name}`, description: `${t.recsLead} ${pub.name}`.slice(0, 160), canonical: `${root}/recommendations`, body }), { headers: headers(env) });
+  }
+
+  // ----- paid newsletter: plans, checkout, welcome, reader sign-in and account -----
+  // These open payment sessions or set cookies: only a real GET (a HEAD or prefetch must not).
+  if (req && req.method !== "GET" && /^\/(subscribe|welcome|auth|logout|account)(\/|$)/.test(path)) return new Response(null, { status: 405, headers: { allow: "GET" } });
+  const page = (title: string, bodyHtml: string, extra: Record<string, string> = {}, status = 200) =>
+    new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${title} · ${pub.name}`, description: m.plansLead, canonical: `${root}/upgrade`, noindex: true, body: bodyHtml }), { status, headers: headers(env, { "cache-control": "no-store", ...extra }) });
+  const note = (title: string, text: string, link?: [string, string]) => page(title, `<section class="hero"><h1>${esc(title)}</h1><p>${esc(text)}</p>${link ? `<p><a class="btn" href="${esc(link[0])}">${esc(link[1])}</a></p>` : ""}</section>`);
+
+  if (path === "/upgrade") {
+    if (!paidOn) return notFound(env, pub, base, lang, pages);
+    const code = (url.searchParams.get("coupon") ?? "").toUpperCase();
+    const cpn = /^[A-Z0-9_-]{3,30}$/.test(code) ? await env.DB.prepare("SELECT code, percent_off, amount_off_cents, currency FROM paid_coupons WHERE publication_id = ? AND code = ? AND active = 1 AND (expires_at IS NULL OR expires_at > ?)").bind(pub.id, code, now).first<{ code: string; percent_off: number | null; amount_off_cents: number | null; currency: string | null }>() : null;
+    const q = cpn ? `&coupon=${encodeURIComponent(cpn.code)}` : "";
+    const per = (i: "month" | "year") => (i === "month" ? m.month : m.year);
+    const cards = tiers
+      .map((t: TierRow) => {
+        const opts: ["month" | "year", number][] = [];
+        if (t.monthly_cents) opts.push(["month", t.monthly_cents]);
+        if (t.yearly_cents) opts.push(["year", t.yearly_cents]);
+        const saving = t.monthly_cents && t.yearly_cents ? Math.round((1 - t.yearly_cents / (t.monthly_cents * 12)) * 100) : 0;
+        const benefits = (JSON.parse(t.benefits || "[]") as string[]).map((b) => `<li>${esc(b)}</li>`).join("");
+        const buttons = opts
+          .map(([i, cents]) => `<a class="btn" style="display:block;margin-top:10px;text-align:center" href="${esc(base)}/subscribe/${esc(t.id)}?interval=${i}${q}" rel="nofollow">${esc(m.choose)} · ${esc(money(cents, t.currency, lang))}/${esc(per(i))}${i === "year" && saving > 0 ? ` (${esc(m.save(saving))})` : ""}</a>`)
+          .join("");
+        return `<div style="border:1px solid var(--line);border-radius:16px;padding:22px;margin:14px 0;text-align:left"><h2 style="margin:0 0 4px;font-size:22px">${esc(t.name)}</h2>${t.description ? `<p style="margin:0 0 10px;color:var(--mut)">${esc(t.description)}</p>` : ""}${t.trial_days ? `<p style="margin:0 0 8px;font-weight:650;color:var(--acc)">🎁 ${esc(m.trial(t.trial_days))}</p>` : ""}${benefits ? `<ul style="margin:8px 0 6px;padding-left:20px">${benefits}</ul>` : ""}${buttons}</div>`;
+      })
+      .join("");
+    const off = cpn ? (cpn.percent_off ? `${cpn.percent_off}%` : money(cpn.amount_off_cents ?? 0, cpn.currency ?? "usd", lang)) : "";
+    const body = `<section class="hero" style="padding-bottom:8px"><h1>${esc(m.plans)}</h1><p>${esc(m.plansLead)}</p>${cpn ? `<p style="display:inline-block;padding:8px 14px;border-radius:10px;background:var(--soft);font-weight:650">🏷️ ${esc(m.coupon(cpn.code, off))}</p>` : ""}</section>${cards}<p style="text-align:center;color:var(--mut)">${esc(m.have)} <a href="${esc(base)}/login">${esc(m.signIn)}</a></p>`;
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${m.plans} · ${pub.name}`, description: `${m.plansLead} ${pub.name}`.slice(0, 160), canonical: `${root}/upgrade`, body }), { headers: headers(env, { "cache-control": "no-store" }) });
+  }
+
+  const subMatch = path.match(/^\/subscribe\/(tier_[A-Za-z0-9_-]{6,40})$/);
+  if (subMatch) {
+    const tier = tiers.find((t) => t.id === subMatch[1]);
+    const interval = url.searchParams.get("interval") === "year" ? "year" : "month";
+    const price = tier ? (interval === "year" ? tier.stripe_price_year : tier.stripe_price_month) : null;
+    if (!pa || !tier || !price) return notFound(env, pub, base, lang, pages);
+    const ip = req?.headers.get("cf-connecting-ip") ?? "0.0.0.0";
+    if (BOT_UA.test(req?.headers.get("user-agent") ?? "") || !(await hit(env, `checkout-ip:${ip}`, 20))) return note(m.plans, m.unavailable, [`${base}/upgrade`, m.seePlans]);
+    const code = (url.searchParams.get("coupon") ?? "").toUpperCase();
+    const promo = /^[A-Z0-9_-]{3,30}$/.test(code) ? await env.DB.prepare("SELECT stripe_promo FROM paid_coupons WHERE publication_id = ? AND code = ? AND active = 1 AND (expires_at IS NULL OR expires_at > ?)").bind(pub.id, code, now).first<{ stripe_promo: string }>() : null;
+    try {
+      const session = await stripeCall<{ url: string }>(env, "POST", "/v1/checkout/sessions", {
+        account: pa.stripe_account,
+        body: {
+          mode: "subscription",
+          "line_items[0][price]": price,
+          "line_items[0][quantity]": 1,
+          success_url: `${root}/welcome?session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${root}/upgrade`,
+          customer_email: reader ?? undefined,
+          locale: lang === "pt-BR" ? "pt-BR" : lang === "es" ? "es" : "en",
+          "metadata[nm_pub]": pub.id,
+          "metadata[nm_tier]": tier.id,
+          "subscription_data[metadata][nm_pub]": pub.id,
+          "subscription_data[metadata][nm_tier]": tier.id,
+          "subscription_data[trial_period_days]": tier.trial_days || undefined,
+          ...(promo?.stripe_promo ? { "discounts[0][promotion_code]": promo.stripe_promo } : { allow_promotion_codes: "true" }),
+        },
+      });
+      return new Response(null, { status: 303, headers: { location: session.url, "cache-control": "no-store" } });
+    } catch (e) {
+      console.log(JSON.stringify({ level: "warn", checkout: String(e).slice(0, 300), pub: pub.id }));
+      return note(m.plans, m.unavailable, [`${base}/upgrade`, m.seePlans]);
+    }
+  }
+
+  if (path === "/welcome") {
+    const sid = url.searchParams.get("session_id") ?? "";
+    if (!pa || !/^cs_[A-Za-z0-9_]{8,200}$/.test(sid)) return notFound(env, pub, base, lang, pages);
+    try {
+      const s = await stripeCall<{ status: string; subscription: string | null; customer_details?: { email?: string }; metadata?: Record<string, string> }>(env, "GET", `/v1/checkout/sessions/${sid}`, { account: pa.stripe_account });
+      if (s.metadata?.nm_pub !== pub.id) return notFound(env, pub, base, lang, pages);
+      if (s.status !== "complete" || !s.subscription) return note(m.processing, m.processingText);
+      // Don't wait for the webhook: the reader should get in right now.
+      const sub = await stripeCall(env, "GET", `/v1/subscriptions/${s.subscription}`, { account: pa.stripe_account });
+      const email = await applySubscription(env, pa.stripe_account, sub, s.customer_details?.email ?? null);
+      if (!email) return note(m.processing, m.processingText);
+      const token = await readerToken(env, { p: pub.id, e: email, k: "session" }, SESSION_TTL);
+      return page(m.welcome, `<section class="hero"><h1>🎉 ${esc(m.welcome)}</h1><p>${esc(m.welcomeText)}</p><p><a class="btn" href="${esc(base)}/">${esc(pub.name)}</a></p></section>`, { "set-cookie": readerCookie(base, token, SESSION_TTL) });
+    } catch (e) {
+      console.log(JSON.stringify({ level: "warn", welcome: String(e).slice(0, 300), pub: pub.id }));
+      return note(m.processing, m.processingText);
+    }
+  }
+
+  if (path === "/login") {
+    const next = url.searchParams.get("next") ?? "";
+    const action = `${env.PUBLIC_URL.replace(/\/$/, "")}/g/reader/login/${pub.id}`;
+    return page(m.loginTitle, `<section class="hero"><h1>${esc(m.loginTitle)}</h1><p>${esc(m.loginLead)}</p><form class="sub" method="post" action="${esc(action)}"><input type="hidden" name="next" value="${esc(/^\/[A-Za-z0-9/_-]{0,200}$/.test(next) ? next : "")}"><input type="email" name="email" required maxlength="200" placeholder="${esc(t.email)}" aria-label="${esc(t.email)}" autocomplete="email"><button class="btn" type="submit">${esc(m.sendLink)}</button></form></section>`);
+  }
+
+  if (path === "/auth") {
+    const email = await readReaderToken(env, url.searchParams.get("t"), pub.id, "login");
+    if (!email) return note(m.loginTitle, m.linkExpired, [`${base}/login`, m.signIn]);
+    const token = await readerToken(env, { p: pub.id, e: email, k: "session" }, SESSION_TTL);
+    const next = url.searchParams.get("next") ?? "";
+    const to = /^\/[A-Za-z0-9/_-]{0,200}$/.test(next) ? `${base}${next}` : `${base}/account`;
+    return new Response(null, { status: 303, headers: { location: to, "set-cookie": readerCookie(base, token, SESSION_TTL), "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+  }
+
+  if (path === "/logout") return new Response(null, { status: 303, headers: { location: `${base}/`, "set-cookie": readerCookie(base, "", 0), "cache-control": "no-store" } });
+
+  if (path === "/account" || path === "/account/portal") {
+    if (!reader) return new Response(null, { status: 303, headers: { location: `${base}/login?next=/account`, "cache-control": "no-store" } });
+    const subs = await env.DB.prepare("SELECT s.*, t.name AS tier_name FROM paid_subscriptions s LEFT JOIN paid_tiers t ON t.id = s.tier_id WHERE s.publication_id = ? AND s.email = ? ORDER BY s.created_at DESC LIMIT 10").bind(pub.id, reader).all<PaidSubRow & { tier_name: string | null }>();
+    if (path === "/account/portal") {
+      const customer = subs.results.find((x) => x.stripe_customer)?.stripe_customer;
+      if (!pa || !customer) return note(m.account, m.noSub, [`${base}/upgrade`, m.seePlans]);
+      try {
+        const portal = await stripeCall<{ url: string }>(env, "POST", "/v1/billing_portal/sessions", { account: pa.stripe_account, body: { customer, return_url: `${root}/account`, configuration: await portalConfig(env, pa), locale: lang === "pt-BR" ? "pt-BR" : lang === "es" ? "es" : "en" } });
+        return new Response(null, { status: 303, headers: { location: portal.url, "cache-control": "no-store" } });
+      } catch (e) {
+        console.log(JSON.stringify({ level: "warn", portal: String(e).slice(0, 300), pub: pub.id }));
+        return note(m.account, m.unavailable);
+      }
+    }
+    const day = (ms: number | null) => (ms ? fmtDate(ms, lang) : "");
+    const rows = subs.results
+      .map((x) => {
+        const when = x.status === "trialing" && x.trial_end ? `${m.trialEnds} ${day(x.trial_end)}` : x.cancel_at_period_end || x.status === "canceled" ? `${m.ends} ${day(x.current_period_end)}` : x.current_period_end ? `${m.renews} ${day(x.current_period_end)}` : "";
+        return `<div style="border:1px solid var(--line);border-radius:14px;padding:16px;margin:10px 0"><b>${esc(x.tier_name ?? pub.name)}</b> · ${esc(m.status[x.status] ?? x.status)}<div style="color:var(--mut);font-size:15px">${esc(money(x.amount_cents, x.currency ?? "usd", lang))}/${esc(x.interval === "year" ? m.year : m.month)}${when ? ` · ${esc(when)}` : ""}</div></div>`;
+      })
+      .join("");
+    const body = `<section class="hero" style="padding-bottom:6px"><h1>${esc(m.account)}</h1><p>${esc(m.signedAs)} <b>${esc(reader)}</b></p></section>${rows || `<p style="text-align:center;color:var(--mut)">${esc(m.noSub)}</p>`}<p style="text-align:center">${subs.results.some((x) => x.stripe_customer) ? `<a class="btn" href="${esc(base)}/account/portal" rel="nofollow">${esc(m.manage)}</a> ` : paidOn ? `<a class="btn" href="${esc(base)}/upgrade">${esc(m.seePlans)}</a> ` : ""}</p><p style="text-align:center"><a href="${esc(base)}/logout">${esc(m.signOut)}</a></p>`;
+    return page(m.account, body);
   }
 
   if (path === "/links") {
     const links = JSON.parse(pub.links || "[]") as { label: string; url: string }[];
     if (!links.length) return notFound(env, pub, base, lang, pages);
     const body = `<section class="hero">${pub.logo_url ? `<img src="${esc(pub.logo_url)}" alt="" style="width:84px;height:84px;border-radius:22px;object-fit:cover;margin-bottom:14px">` : ""}<h1 style="font-size:30px">${esc(pub.name)}</h1>${pub.tagline ? `<p>${esc(pub.tagline)}</p>` : ""}</section><div class="links"><a href="${esc(base)}/" style="background:var(--acc);color:var(--on);border-color:var(--acc)">${esc(t.subscribe)} · ${esc(pub.name)}</a>${links.map((l) => `<a href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`).join("")}</div>`;
-    return new Response(shell({ pub, base, lang, pages, recs, title: `${pub.name} · ${t.links}`, description: (pub.tagline || pub.name).slice(0, 160), canonical: `${root}/links`, image: pub.logo_url, body }), { headers: headers(env) });
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${pub.name} · ${t.links}`, description: (pub.tagline || pub.name).slice(0, 160), canonical: `${root}/links`, image: pub.logo_url, body }), { headers: headers(env) });
   }
 
   const postMatch = path.match(/^\/p\/([a-z0-9-]{1,80})$/);
@@ -265,7 +427,10 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
 
   const canonical = postUrl(env, pub, post);
   const isEmailLayout = /<table\b/i.test(post.html);
-  const content = `<div class="content${isEmailLayout ? " mail" : ""}">${post.html}</div>`;
+  const isPaid = post.access === "paid";
+  const unlocked = !isPaid || (!!reader && !!(await activeSubFor(env, pub.id, reader)));
+  const wall = `<div class="box paywall"><h2>🔒 ${esc(m.lockedTitle)}</h2><p>${esc(m.lockedText)}</p>${paidOn ? `<a class="btn" href="${esc(base)}/upgrade">${esc(m.seePlans)}</a>` : ""}<p style="margin:14px 0 0;font-size:15px">${esc(m.have)} <a href="${esc(base)}/login?next=${esc(encodeURIComponent(`/${kind === "post" ? "p/" : ""}${post.slug}`))}">${esc(m.signIn)}</a></p></div>`;
+  const content = unlocked ? `<div class="content${isEmailLayout ? " mail" : ""}">${post.html}</div>` : `<div class="content">${teaser(post.html)}</div>${wall}`;
   const shareUrl = encodeURIComponent(canonical);
   const shareText = encodeURIComponent(post.title);
   const share =
@@ -278,18 +443,19 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     if (others.results.length) more = `<h2 class="sec">${t.more}</h2><div class="list">${others.results.map((p) => `<a class="item" href="${esc(base)}/p/${esc(p.slug)}"><div><h3>${esc(p.title)}</h3><small>${esc(fmtDate(p.published_at, lang))}</small></div></a>`).join("")}</div>`;
   }
   const sub = pub.form_id ? `<div class="box"><h2>${esc(pub.name)}</h2>${pub.tagline ? `<p>${esc(pub.tagline)}</p>` : ""}${invited}${subscribeForm(env, pub, lang, ref)}</div>` : "";
-  const description = (post.seo_description || post.subtitle || excerpt(post.html, 160)).slice(0, 170);
+  const description = (post.seo_description || post.subtitle || excerpt(openHtml(post), 160)).slice(0, 170);
   const body = `<article><header><h1>${esc(post.title)}</h1>${post.subtitle ? `<p class="sub">${esc(post.subtitle)}</p>` : ""}${kind === "post" ? `<div class="meta">${esc(fmtDate(post.published_at, lang))}</div>` : ""}${post.cover_url ? `<img src="${esc(post.cover_url)}" alt="">` : ""}</header>${content}</article>${share}${sub}${more}`;
   const jsonld =
     kind === "post"
       ? [
-          { "@context": "https://schema.org", "@type": "BlogPosting", headline: post.title, description, url: canonical, mainEntityOfPage: canonical, inLanguage: lang, datePublished: new Date(post.published_at!).toISOString(), dateModified: new Date(post.updated_at).toISOString(), author: publisher, publisher, ...(post.cover_url ? { image: post.cover_url } : {}) },
+          { "@context": "https://schema.org", "@type": "BlogPosting", headline: post.title, description, url: canonical, mainEntityOfPage: canonical, inLanguage: lang, datePublished: new Date(post.published_at!).toISOString(), dateModified: new Date(post.updated_at).toISOString(), author: publisher, publisher, ...(post.cover_url ? { image: post.cover_url } : {}), ...(isPaid ? { isAccessibleForFree: false, hasPart: { "@type": "WebPageElement", isAccessibleForFree: false, cssSelector: ".paywall" } } : {}) },
           { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: pub.name, item: `${root}/` }, { "@type": "ListItem", position: 2, name: post.title, item: canonical }] },
         ]
       : [{ "@context": "https://schema.org", "@type": "WebPage", name: post.title, description, url: canonical, inLanguage: lang, publisher }];
   return new Response(
-    shell({ pub, base, lang, pages, recs, title: `${post.seo_title || post.title} · ${pub.name}`.slice(0, 120), description, canonical, image: post.cover_url ?? pub.cover_url ?? pub.logo_url, type: kind === "post" ? "article" : "website", jsonld, body }),
-    { headers: headers(env) },
+    shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${post.seo_title || post.title} · ${pub.name}`.slice(0, 120), description, canonical, image: post.cover_url ?? pub.cover_url ?? pub.logo_url, type: kind === "post" ? "article" : "website", jsonld, body }),
+    // Paid posts depend on who is reading: never cache them in a shared cache.
+    { headers: headers(env, isPaid ? { "cache-control": "private, no-store" } : {}) },
   );
 }
 
