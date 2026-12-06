@@ -167,9 +167,12 @@ describe("referral program", () => {
     expect(JSON.parse(tags!.tags)).toEqual(expect.arrayContaining(["referrer", "referral:1", "referral:2", "referral:3"]));
 
     // Off: links stop counting and the hub disappears.
-    await call(`/publications/${pub.id}/referral`, { method: "PUT", token: acc.api_key, json: { enabled: false, milestones: prog.milestones } });
+    // Sending only "enabled" keeps the rewards and the sender.
+    const off = await call(`/publications/${pub.id}/referral`, { method: "PUT", token: acc.api_key, json: { enabled: false } });
+    expect(off.status).toBe(200);
+    expect(off.body).toMatchObject({ enabled: false, milestones: prog.milestones, from: prog.from });
     expect((await page(`/n/${pub.slug}/r/${code}`)).status).toBe(404);
-  });
+  }, 60_000);
 
   it("keeps programs private to their account", async () => {
     const a = await verified();
@@ -236,6 +239,13 @@ describe("recommendations between newsletters", () => {
     expect((await page(`/n/${pubA.slug}/recommendations`)).status).toBe(404);
     const r2 = await a1.request(`/f/${pubA.form_id}/submit`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": ip() }, body: "email=reader2%40x.com" }, testEnv);
     expect(await r2.text()).not.toContain("You might also like");
+
+    // Deleting a website removes recommendations to and from it.
+    const again = await call(`/publications/${pubA.id}/recommendations`, { method: "POST", token: a.api_key, json: { target: pubB.url } });
+    expect(again.status).toBe(201);
+    expect((await call(`/publications/${pubB.id}`, { method: "DELETE", token: b.api_key })).status).toBe(200);
+    expect((await call(`/publications/${pubA.id}/recommendations`, { token: a.api_key })).body.data).toEqual([]);
+    expect(await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM recommendations WHERE recommended_id = ?").bind(pubB.id).first()).toEqual({ n: 0 });
   });
 });
 

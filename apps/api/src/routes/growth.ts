@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import { errors, zodMessage } from "../lib/http";
 import { planOf } from "../lib/plans";
-import { parseMilestones, parseQuestions, pollResults, shortId, type PollRow } from "../lib/growth";
+import { parseMilestones, parseQuestions, pollResults, programFor, shortId, type PollRow } from "../lib/growth";
 import { assertSender } from "./forms";
 import { ownPub, siteUrl, type PublicationRow } from "./publications";
 
@@ -33,13 +33,13 @@ const milestoneSchema = z
   });
 const programSchema = z
   .object({
-    enabled: z.boolean(),
-    milestones: z.array(milestoneSchema).max(10),
+    enabled: z.boolean().optional(),
+    milestones: z.array(milestoneSchema).max(10).optional(),
     from: z.string().trim().max(200).optional(),
     notify_each: z.boolean().optional(),
   })
   .superRefine((p, ctx) => {
-    const counts = p.milestones.map((m) => m.count);
+    const counts = (p.milestones ?? []).map((m) => m.count);
     if (new Set(counts).size !== counts.length) ctx.addIssue({ code: "custom", message: "Two rewards have the same number of referrals.", path: ["milestones"] });
   });
 
@@ -84,9 +84,16 @@ growthPublications.get("/:id/referral", async (c) => c.json(await programView(c.
 growthPublications.put("/:id/referral", async (c) => {
   const p = c.get("principal");
   const pub = await ownPub(c.env, c.req.param("id"), p.accountId);
-  const d = await body(c.req.raw, programSchema);
+  const body_ = await body(c.req.raw, programSchema);
   const f = await formOf(c.env, pub);
-  const from = d.from || f?.cfg.from || null;
+  // Fields left out keep their current value (sending only {"enabled": false} must not erase the rewards).
+  const cur = await programFor(c.env, pub.id);
+  const d = {
+    enabled: body_.enabled ?? !!cur?.enabled,
+    milestones: body_.milestones ?? parseMilestones(cur?.milestones),
+    notify_each: body_.notify_each ?? (cur ? !!cur.notify_each : true),
+  };
+  const from = body_.from || cur?.from_addr || f?.cfg.from || null;
   if (d.enabled) {
     if (!from) throw errors.validation("Choose the sender (an address on one of your verified domains). Rewards and the confirmation e-mail go out from it.");
     if (!d.milestones.length) throw errors.validation("Add at least one reward.");
@@ -100,7 +107,7 @@ growthPublications.put("/:id/referral", async (c) => {
   await c.env.DB.prepare(
     `INSERT INTO referral_programs (publication_id, account_id, enabled, milestones, from_addr, notify_each, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7)
      ON CONFLICT(publication_id) DO UPDATE SET enabled = ?3, milestones = ?4, from_addr = ?5, notify_each = ?6, updated_at = ?7`,
-  ).bind(pub.id, p.accountId, d.enabled ? 1 : 0, JSON.stringify([...d.milestones].sort((a, b) => a.count - b.count)), from, d.notify_each === false ? 0 : 1, Date.now()).run();
+  ).bind(pub.id, p.accountId, d.enabled ? 1 : 0, JSON.stringify([...d.milestones].sort((a, b) => a.count - b.count)), from, d.notify_each ? 1 : 0, Date.now()).run();
   return c.json(await programView(c.env, pub));
 });
 

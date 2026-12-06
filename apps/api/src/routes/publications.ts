@@ -530,6 +530,11 @@ publications.delete("/:id", async (c) => {
     c.env.DB.prepare("DELETE FROM posts WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("UPDATE broadcasts SET web_publication_id = NULL WHERE web_publication_id = ?").bind(cur.id),
     c.env.DB.prepare("UPDATE forms SET status = 'paused' WHERE id = ?").bind(cur.form_id ?? ""),
+    // Growth data belongs to the website: referral program, recommendations both ways; polls stay (neutral look).
+    ...["referral_rewards", "referrals", "referral_codes", "referral_programs"].map((t) => c.env.DB.prepare(`DELETE FROM ${t} WHERE publication_id = ?`).bind(cur.id)),
+    c.env.DB.prepare("DELETE FROM recommendation_signups WHERE recommendation_id IN (SELECT id FROM recommendations WHERE publication_id = ? OR recommended_id = ?)").bind(cur.id, cur.id),
+    c.env.DB.prepare("DELETE FROM recommendations WHERE publication_id = ? OR recommended_id = ?").bind(cur.id, cur.id),
+    c.env.DB.prepare("UPDATE polls SET publication_id = NULL WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("DELETE FROM publications WHERE id = ?").bind(cur.id),
   ]);
   return c.json({ object: "publication", id: cur.id, deleted: true });
