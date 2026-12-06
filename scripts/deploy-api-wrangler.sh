@@ -42,7 +42,14 @@ rm -f "$CONF/.worker-secrets.json"
 echo "▶ saúde"
 for _ in $(seq 1 30); do
   code=$(curl -s -o /tmp/nm-health -w '%{http_code}' https://api.novamail.nexaclouds.online/health || true)
-  [ "$code" = 200 ] && grep -q "\"version\"" /tmp/nm-health && { cat /tmp/nm-health; echo; echo "✓ API no ar"; node ../../scripts/indexnow.mjs || true; exit 0; }
+  if [ "$code" = 200 ] && grep -q "\"version\"" /tmp/nm-health; then
+    cat /tmp/nm-health; echo; echo "✓ API no ar"
+    # Customers' own domains reach the Worker through the */* route (fallback origin sites.novaemail.online).
+    sc=$(curl -s -o /dev/null -w '%{http_code}' https://sites.novaemail.online/health || true)
+    if [ "$sc" = 200 ]; then echo "✓ domínios de clientes (sites.novaemail.online) respondendo"; else echo "⚠ sites.novaemail.online respondeu $sc: confira a rota */* no wrangler.jsonc"; fi
+    node ../../scripts/indexnow.mjs || true
+    exit 0
+  fi
   sleep 5
 done
 echo "✗ /health não respondeu 200"; exit 1
