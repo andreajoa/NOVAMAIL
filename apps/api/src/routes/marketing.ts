@@ -2,6 +2,7 @@
 // trigger (free-plan friendly) and always carry RFC 8058 one-click unsubscribe headers.
 // Supports ActiveCampaign-style dynamic segment sends, live tag exclusions, custom CRM merge fields,
 // and conditional content blocks ({{#if tag:vip}}...{{else}}...{{/if}}).
+import { adHtml, adsForBroadcast, adText, clickUrl, placeAds, SLOTS, type BookingRow, type Slot } from "../lib/ads";
 import { programFor, pubForAudience, referralVars, REFERRAL_TAG_RE, renderPollsForRecipient } from "../lib/growth";
 import { TAG_RE } from "@novamail/email";
 import { Hono } from "hono";
@@ -84,7 +85,7 @@ export function personalize(tpl: string | null | undefined, vars: Record<string,
   return resolved.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in vars ? vars[k]! : m));
 }
 
-const BUILTIN_VARS = new Set(["first_name", "last_name", "email", "unsubscribe_url", "preferences_url"]);
+const BUILTIN_VARS = new Set(["first_name", "last_name", "email", "unsubscribe_url", "preferences_url", "sponsor", "sponsor_bottom"]);
 
 function needsProfileLookup(b: Record<string, any>, excluded: Set<string>): boolean {
   if (excluded.size > 0) return true;
@@ -564,6 +565,25 @@ async function sendToContact(
     unsubscribe_url: unsub,
     preferences_url: unsub,
   };
+  // Sponsorships: placed after personalization, so nothing the advertiser wrote is ever read as a merge tag.
+  let outHtml = personalizeHtml(html, vars, prof.tags);
+  let outText = personalize(text, vars, prof.tags);
+  if (b.__ads === undefined) {
+    b.__pub ??= (await pubForAudience(env, b.account_id, b.audience_id)) ?? false;
+    b.__ads = await adsForBroadcast(env, b, b.__pub || null);
+  }
+  const ads = b.__ads as Partial<Record<Slot, BookingRow>>;
+  if (ads.top || ads.bottom || /\{\{\s*sponsor(_bottom)?\s*\}\}/.test(`${outHtml ?? ""}\n${outText ?? ""}`)) {
+    const blocks: Partial<Record<Slot, { html: string; text: string }>> = {};
+    for (const slot of SLOTS) {
+      const bk = ads[slot];
+      if (!bk) continue;
+      const href = await clickUrl(env, bk.id, ct.id);
+      const lang = b.__pub ? b.__pub.language : "en";
+      blocks[slot] = { html: adHtml(bk, href, lang, b.__pub ? b.__pub.accent : "#18181b"), text: adText(bk, href, lang) };
+    }
+    ({ html: outHtml, text: outText } = placeAds(outHtml, outText, blocks));
+  }
   return (await sendOne(
     env,
     principal,
@@ -572,8 +592,8 @@ async function sendToContact(
       to: [ct.email],
       reply_to: b.reply_to ? [b.reply_to] : undefined,
       subject: personalize(subject, vars, prof.tags)!,
-      html: personalizeHtml(html, vars, prof.tags),
-      text: personalize(text, vars, prof.tags),
+      html: outHtml,
+      text: outText,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click", Precedence: "bulk" },
       tags: [{ name: "category", value: "broadcast" }, { name: "broadcast", value: b.id.replace(/[^A-Za-z0-9_-]/g, "") }, ...extraTags],
     },

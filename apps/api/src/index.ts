@@ -13,6 +13,7 @@ import { contactEvents, contactTags, funnels, processFunnels } from "./routes/fu
 import { track } from "./routes/track";
 import { crmFields, people, segments } from "./routes/crm";
 import { processWarmups } from "./lib/ip-pools";
+import { processAds } from "./lib/ads";
 import { cleanupPending, forms, publicForms } from "./routes/forms";
 import { reports } from "./routes/reports";
 import { team } from "./routes/team";
@@ -43,8 +44,9 @@ import { growthPublications, polls } from "./routes/growth";
 import { monetize, monetizePublications } from "./routes/monetize";
 import { shopPublications } from "./routes/shop";
 import { publicMonetize, stripeCreatorHooks } from "./routes/monetize-public";
+import { adsPublications } from "./routes/ads";
 import { publicGrowth } from "./routes/growth-public";
-import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath } from "./routes/newsletter-site";
+import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath, serveSponsorDirectory } from "./routes/newsletter-site";
 
 export const VERSION = "0.1.0";
 
@@ -158,6 +160,7 @@ for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usa
 app.route("/publications", publications);
 app.route("/publications", monetizePublications);
 app.route("/publications", shopPublications);
+app.route("/publications", adsPublications);
 app.route("/publications", growthPublications);
 app.route("/polls", polls);
 app.route("/monetize", monetize);
@@ -240,6 +243,7 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
     // Newsletter websites hosted on our domain: /n/<slug>/...
     if (url.pathname === "/n/sitemap.xml") return serveNewsletterSitemapIndex(withDb(env));
     if (url.pathname.startsWith("/n/") && (req.method === "GET" || req.method === "HEAD")) return serveNewsletterPath(withDb(env), url, req);
+    if (url.pathname === "/sponsors" && (req.method === "GET" || req.method === "HEAD")) return serveSponsorDirectory(withDb(env), url, req);
     // Public marketing site (server-rendered for search engines and AI crawlers).
     const page = site(req, /(?:^|;\s*)nm_session=/.test(req.headers.get("cookie") ?? ""));
     if (page) {
@@ -283,5 +287,7 @@ export default {
     // Newsletter-website domains waiting for DNS go live (and the owner is e-mailed) without anyone clicking "Check".
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() % 5 === 2) ctx.waitUntil(refreshPendingSiteDomains(e).then((n) => n && console.log(JSON.stringify({ level: "info", site_domains_live: n }))).catch(() => null));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 7) ctx.waitUntil(processWarmups(e).then((n) => n && console.log(JSON.stringify({ level: "info", warmups: n }))));
+    // Sponsorships: refunds past their deadline and the advertiser's report e-mail.
+    if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 23) ctx.waitUntil(processAds(e).then((n) => n && console.log(JSON.stringify({ level: "info", ads: n }))).catch((err) => console.log(JSON.stringify({ level: "error", ads: String(err).slice(0, 200) }))));
   },
 } satisfies ExportedHandler<Env, WebhookJob>;

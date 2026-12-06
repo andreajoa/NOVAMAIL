@@ -2,12 +2,14 @@
 // paid-reader login link (the website itself renders /upgrade, /subscribe, /account… in newsletter-site.ts).
 import { Hono } from "hono";
 import type { AppEnv, Env } from "../env";
-import { activeSubFor, applySubscription, creatorCall, creatorWebhookSecret, readerToken, saveAccountState, type PayoutAccountRow } from "../lib/monetize";
+import { activeSubFor, applySubscription, creatorCall, creatorWebhookSecret, money, payoutAccount, readerToken, saveAccountState, type PayoutAccountRow } from "../lib/monetize";
 import { layout, sendSystemEmail } from "../lib/system-mail";
 import { verifyStripeSignature } from "./billing";
 import { sendOne } from "./emails";
 import { hit, loadForm } from "./forms";
 import { siteUrl, type PublicationRow } from "./publications";
+import { applyAdRefund, bookingReport, CHECKOUT_TTL_MS, dateTaken, kitStrings, pct, readClick, readReportToken, recordAdPayment, slotPrice, sponsorSettings, validateAd, type BookingRow } from "../lib/ads";
+import { prefixedId } from "../lib/crypto";
 import { applyRefund, MAX_DOWNLOADS, readDownloadToken, recordPayment, type PaymentRow, type ProductRow } from "../lib/shop";
 
 /** POST /hooks/stripe-creator/:account — one endpoint per NovaMail account, signed with its own secret. */
@@ -45,7 +47,8 @@ export async function handleCreatorEvent(env: Env, pa: PayoutAccountRow, evt: { 
     case "checkout.session.async_payment_succeeded": {
       // Products and tips (one-time payments; Pix/boleto confirm later with async_payment_succeeded).
       if (o.mode === "payment") {
-        await recordPayment(env, pa, o);
+        if (o.metadata?.nm_kind === "ad") await recordAdPayment(env, pa, o);
+        else await recordPayment(env, pa, o);
         return;
       }
       if (evt.type !== "checkout.session.completed" || o.mode !== "subscription" || !o.subscription || !o.metadata?.nm_pub) return;
@@ -60,6 +63,7 @@ export async function handleCreatorEvent(env: Env, pa: PayoutAccountRow, evt: { 
       return;
     case "charge.refunded":
       await applyRefund(env, pa, o);
+      await applyAdRefund(env, pa, o);
       return;
   }
 }
@@ -92,10 +96,10 @@ export async function sendAsPublication(env: Env, pub: Pub, to: string, msg: { s
   await sendSystemEmail(env, to, msg, category);
 }
 
-function page(env: Env, pub: Pub, title: string, text: string) {
+function page(env: Env, pub: Pub, title: string, text: string, back?: [string, string]) {
   const root = siteUrl(env, pub);
   return new Response(
-    `<!doctype html><html lang="${esc(pub.language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:17px/1.6 system-ui,sans-serif;background:#fafafa;color:#18181b;padding:16px;text-align:center}main{max-width:440px}a{display:inline-block;margin-top:14px;background:${esc(pub.accent)};color:#fff;border-radius:10px;padding:10px 16px;text-decoration:none;font-weight:600}@media(prefers-color-scheme:dark){body{background:#09090b;color:#f4f4f5}}</style></head><body><main><h1>${esc(title)}</h1><p>${esc(text)}</p><a href="${esc(root)}/">${esc(tOf(pub).back)}</a></main></body></html>`,
+    `<!doctype html><html lang="${esc(pub.language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:17px/1.6 system-ui,sans-serif;background:#fafafa;color:#18181b;padding:16px;text-align:center}main{max-width:440px}a{display:inline-block;margin-top:14px;background:${esc(pub.accent)};color:#fff;border-radius:10px;padding:10px 16px;text-decoration:none;font-weight:600}@media(prefers-color-scheme:dark){body{background:#09090b;color:#f4f4f5}}</style></head><body><main><h1>${esc(title)}</h1><p>${esc(text)}</p><a href="${esc(back ? back[0] : `${root}/`)}">${esc(back ? back[1] : tOf(pub).back)}</a></main></body></html>`,
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'", "referrer-policy": "no-referrer" } },
   );
 }
@@ -172,4 +176,105 @@ publicMonetize.get("/download/:token{[A-Za-z0-9_-]{4,120}\\.[A-Za-z0-9_-]{10,40}
       ...nocache,
     },
   });
+});
+
+// ---------------------------------------------------------------- sponsorships (phase 5a)
+
+/** POST /g/sponsor/:pub — the media kit form: holds the date and sends the advertiser to the creator's own Stripe Checkout. */
+publicMonetize.post("/sponsor/:pub{pub_[A-Za-z0-9_-]+}", async (c) => {
+  const env = c.env;
+  const pub = await env.DB.prepare("SELECT * FROM publications WHERE id = ? AND status = 'active'").bind(c.req.param("pub")).first<Pub>();
+  if (!pub) return c.text("Not found", 404);
+  const k = kitStrings(pub.language);
+  const root = siteUrl(env, pub);
+  const back: [string, string] = [`${root}/sponsor`, k.back];
+  const s = await sponsorSettings(env, pub.id);
+  const pa = await payoutAccount(env, pub.account_id);
+  if (!s?.enabled || !pa?.charges_enabled || !pa.webhook_id) return page(env, pub, k.title(pub.name), k.unavailable, back);
+  const ip = c.req.header("cf-connecting-ip") ?? "0.0.0.0";
+  if (PREVIEW_UA.test(c.req.header("user-agent") ?? "") || !(await hit(env, `sponsor-ip:${ip}`, 5))) return page(env, pub, k.badTitle, k.bad.wait!, back);
+  const fd = await c.req.raw.formData().catch(() => new FormData());
+  if (String(fd.get("website") ?? "")) return page(env, pub, k.thanks, k.thanksText, back); // honeypot
+  const raw: Record<string, unknown> = {};
+  for (const [key, v] of fd.entries()) if (typeof v === "string") raw[key] = v.slice(0, 2000);
+  const v = validateAd(raw, s);
+  if (!v.ok) return page(env, pub, k.badTitle, k.bad[v.field] ?? k.badTitle, back);
+  const ad = v.ad;
+  if (await dateTaken(env, pub.id, ad.slot, ad.run_date)) return page(env, pub, k.badTitle, k.bad.taken!, back);
+  const price = slotPrice(s, ad.slot)!;
+  const id = prefixedId("ad");
+  const now = Date.now();
+  await env.DB.prepare(
+    "INSERT INTO ad_bookings (id, account_id, publication_id, slot, run_date, price_cents, currency, advertiser_name, advertiser_email, headline, body, cta, link_url, image_url, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending_payment', ?, ?)",
+  ).bind(id, pub.account_id, pub.id, ad.slot, ad.run_date, price, s.currency, ad.advertiser_name, ad.advertiser_email, ad.headline, ad.body, ad.cta, ad.link_url, ad.image_url, now, now).run();
+  // Two people may submit the same date at once: the earliest booking keeps it.
+  const first = await env.DB.prepare("SELECT id FROM ad_bookings WHERE publication_id = ? AND slot = ? AND run_date = ? AND (status IN ('pending_review', 'approved') OR (status = 'pending_payment' AND created_at > ?)) ORDER BY created_at, id LIMIT 1").bind(pub.id, ad.slot, ad.run_date, now - 2 * 3_600_000).first<{ id: string }>();
+  if (first?.id !== id) {
+    await env.DB.prepare("DELETE FROM ad_bookings WHERE id = ?").bind(id).run();
+    return page(env, pub, k.badTitle, k.bad.taken!, back);
+  }
+  const locale = pub.language === "pt-BR" ? "pt-BR" : pub.language === "es" ? "es" : "en";
+  try {
+    const session = await creatorCall<{ id: string; url: string }>(env, pa, "POST", "/v1/checkout/sessions", {
+      idempotency: `nm-ad-checkout-${id}`,
+      body: {
+        mode: "payment",
+        "payment_method_types[0]": "card",
+        expires_at: Math.floor((now + CHECKOUT_TTL_MS) / 1000),
+        customer_email: ad.advertiser_email,
+        locale,
+        success_url: `${root}/sponsor/thanks?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${root}/sponsor`,
+        "line_items[0][quantity]": 1,
+        "line_items[0][price_data][currency]": s.currency,
+        "line_items[0][price_data][unit_amount]": price,
+        "line_items[0][price_data][product_data][name]": `${ad.slot === "top" ? k.top : k.bottom} · ${pub.name} · ${ad.run_date}`.slice(0, 250),
+        "metadata[nm_pub]": pub.id,
+        "metadata[nm_kind]": "ad",
+        "metadata[nm_booking]": id,
+        "payment_intent_data[metadata][nm_pub]": pub.id,
+        "payment_intent_data[metadata][nm_booking]": id,
+      },
+    });
+    await env.DB.prepare("UPDATE ad_bookings SET stripe_session = ? WHERE id = ?").bind(session.id, id).run();
+    return new Response(null, { status: 303, headers: { location: session.url, "cache-control": "no-store" } });
+  } catch (e) {
+    await env.DB.prepare("DELETE FROM ad_bookings WHERE id = ? AND status = 'pending_payment'").bind(id).run();
+    console.log(JSON.stringify({ level: "warn", ad_checkout: String(e).slice(0, 300), pub: pub.id }));
+    return page(env, pub, k.title(pub.name), k.unavailable, back);
+  }
+});
+
+/** GET /g/ad/:booking/:rid — a click on an ad: counts one unique click per reader, then goes to the advertiser with UTM tags. */
+publicMonetize.get("/ad/:bk{ad_[A-Za-z0-9_-]{6,40}}/:rid{[A-Za-z0-9_-]{4,60}\\.[A-Za-z0-9_-]{8,40}}", async (c) => {
+  const env = c.env;
+  const b = await env.DB.prepare("SELECT * FROM ad_bookings WHERE id = ?").bind(c.req.param("bk")).first<BookingRow>();
+  if (!b || !/^https:\/\//.test(b.link_url)) return c.text("Not found", 404);
+  const pub = await env.DB.prepare("SELECT slug FROM publications WHERE id = ?").bind(b.publication_id).first<{ slug: string }>();
+  const sig = await readClick(env, b.id, c.req.param("rid"));
+  if (sig && b.status === "delivered" && c.req.method === "GET" && !PREVIEW_UA.test(c.req.header("user-agent") ?? "")) {
+    await env.DB.prepare("INSERT OR IGNORE INTO ad_clicks (booking_id, rid, created_at) VALUES (?, ?, ?)").bind(b.id, sig, Date.now()).run();
+  }
+  const to = new URL(b.link_url);
+  if (!to.searchParams.has("utm_source")) to.searchParams.set("utm_source", pub?.slug ?? "newsletter");
+  if (!to.searchParams.has("utm_medium")) to.searchParams.set("utm_medium", "newsletter");
+  if (!to.searchParams.has("utm_campaign")) to.searchParams.set("utm_campaign", `sponsor-${b.run_date}`);
+  return new Response(null, { status: 302, headers: { location: to.toString(), "cache-control": "private, no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
+});
+
+/** GET /g/ad-report/:token — the advertiser's live report (status, recipients, opens, unique clicks). */
+publicMonetize.get("/ad-report/:token{[A-Za-z0-9_-]{4,80}\\.[A-Za-z0-9_-]{10,40}}", async (c) => {
+  const env = c.env;
+  const id = await readReportToken(env, c.req.param("token"));
+  const b = id ? await env.DB.prepare("SELECT * FROM ad_bookings WHERE id = ?").bind(id).first<BookingRow>() : null;
+  const pub = b ? await env.DB.prepare("SELECT * FROM publications WHERE id = ?").bind(b.publication_id).first<Pub>() : null;
+  if (!b || !pub) return c.text("Not found", 404);
+  const k = kitStrings(pub.language);
+  const r = await bookingReport(env, b);
+  const fmt = new Intl.DateTimeFormat(pub.language, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const stat = (label: string, value: string) => `<div class="s"><b>${esc(value)}</b><span>${esc(label)}</span></div>`;
+  const nums = b.status === "delivered" ? `<div class="g">${stat(k.recipients, String(r.recipients))}${stat(k.opens, String(r.opens))}${stat(k.clicks, String(r.clicks))}${stat(k.ctr, pct(r.click_rate))}</div><p class="n">${esc(k.note)}</p>` : "";
+  const acc = /^#[0-9a-fA-F]{3,8}$/.test(pub.accent) ? pub.accent : "#18181b";
+  const html = `<!doctype html><html lang="${esc(pub.language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(k.reportTitle(pub.name))}</title><style>body{margin:0;font:16px/1.55 system-ui,sans-serif;background:#fafafa;color:#18181b;padding:28px 16px}main{max-width:620px;margin:0 auto}h1{font-size:24px;margin:0 0 6px}.st{display:inline-block;border-radius:999px;padding:4px 12px;background:${acc};color:#fff;font-size:14px;font-weight:600}.ad{border:1px solid #e4e4e7;border-radius:14px;padding:16px 18px;margin:18px 0;background:#fff}.ad small{color:#71717a}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:18px 0}.s{border:1px solid #e4e4e7;border-radius:12px;padding:14px;background:#fff}.s b{display:block;font-size:26px}.s span{color:#71717a;font-size:14px}.n{color:#71717a;font-size:14px}a{color:${acc}}@media(prefers-color-scheme:dark){body{background:#09090b;color:#f4f4f5}.ad,.s{background:#18181b;border-color:#27272a}}</style></head><body><main><h1>${esc(k.reportTitle(pub.name))}</h1><p><span class="st">${esc(k.status[b.status] ?? b.status)}</span>${b.delivered_at ? ` · ${esc(k.sentOn)} ${esc(fmt.format(new Date(b.delivered_at)))}` : ` · ${esc(k.date)}: ${esc(fmt.format(new Date(`${b.run_date}T12:00:00Z`)))}`}</p><div class="ad"><small>${esc(b.slot === "top" ? k.top : k.bottom)} · ${esc(money(b.price_cents, b.currency, pub.language))}</small><h2 style="margin:6px 0 4px;font-size:19px">${esc(b.headline)}</h2><p style="margin:0 0 8px">${esc(b.body).replace(/\n/g, "<br>")}</p><small>${esc(b.cta)} → ${esc(b.link_url)}</small></div>${nums}<p><a href="${esc(siteUrl(env, pub))}/">${esc(pub.name)}</a></p></main></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
 });

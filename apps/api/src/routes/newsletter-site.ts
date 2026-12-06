@@ -9,6 +9,7 @@ import { postUrl, siteUrl, type PostRow, type PublicationRow } from "./publicati
 import { parseMilestones, programFor, referralCount } from "../lib/growth";
 import { recommendationsFor } from "./growth-public";
 import { hit } from "./forms";
+import { audienceStats, AD_LIMITS, addDays, kitStrings, openSlots, pct, recordAdPayment, reportUrl, slotPrice, sponsorSettings, takenDates, today, type BookingRow } from "../lib/ads";
 import { downloadUrl, liveProducts, recordSessionById, tipSettings, type ProductRow } from "../lib/shop";
 import { activeSubFor, applySubscription, creatorCall, liveTiers, money, payoutAccount, portalConfig, READER_COOKIE, readerFromCookie, readerToken, readReaderToken, SESSION_TTL, type PaidSubRow, type TierRow } from "../lib/monetize";
 
@@ -34,7 +35,7 @@ const S = {
 } as const;
 
 /** Extra menu entries per request (shop / tip), so every page of the site shows them without threading flags. */
-const NAV_EXTRA = new WeakMap<object, { shop: boolean; tip: boolean }>();
+const NAV_EXTRA = new WeakMap<object, { shop: boolean; tip: boolean; sponsor?: boolean }>();
 
 const M = {
   en: { upgrade: "Upgrade", plans: "Choose your plan", plansLead: "Support this newsletter and read every edition.", month: "month", year: "year", monthly: "Monthly", yearly: "Yearly", save: (n: number) => `save ${n}%`, trial: (n: number) => `${n}-day free trial`, choose: "Subscribe", paid: "Paid", lockedTitle: "This post is for paid subscribers", lockedText: "Subscribe to read the rest and every paid edition.", seePlans: "See the plans", have: "Already a paid subscriber?", signIn: "Sign in", loginTitle: "Sign in", loginLead: "Type the e-mail you used to subscribe. We'll send you a sign-in link.", sendLink: "Send me the link", account: "My subscription", signedAs: "Signed in as", manage: "Manage subscription (card, plan, cancel)", signOut: "Sign out", noSub: "No paid subscription for this e-mail.", renews: "Renews on", ends: "Ends on", trialEnds: "Free trial until", status: { trialing: "Free trial", active: "Active", past_due: "Payment pending", canceled: "Canceled", unpaid: "Unpaid", incomplete: "Incomplete", incomplete_expired: "Expired", paused: "Paused" } as Record<string, string>, welcome: "Welcome aboard!", welcomeText: "Your subscription is active. Paid posts open on this device; on another device, use “Sign in” with the same e-mail.", processing: "Payment received — we're finishing it", processingText: "It takes a few seconds. Refresh this page in a moment.", coupon: (c: string, off: string) => `Coupon ${c}: ${off} off`, unavailable: "Subscriptions are not available right now. Please try again later.", linkExpired: "This sign-in link has expired or was already used. Ask for a new one.", readPost: "Read the post" },
@@ -127,7 +128,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : ""}<meta property="og:s
 <meta name="color-scheme" content="light dark"><style>${css(o.pub.accent)}</style>${ld}</head>
 <body><header class="top"><div class="w"><a class="brand" href="${esc(o.base)}/">${o.pub.logo_url ? `<img src="${esc(o.pub.logo_url)}" alt="">` : ""}${esc(o.pub.name)}</a><nav class="top">${nav}</nav></div></header>
 <main class="w">${o.body}</main>
-<footer class="bot"><div class="w"><span>© ${new Date().getUTCFullYear()} ${esc(o.pub.name)}${socialHtml ? ` · ${socialHtml}` : ""} · <a href="${esc(o.base)}/rss.xml">${t.rss}</a></span>${badge}</div></footer></body></html>`;
+<footer class="bot"><div class="w"><span>© ${new Date().getUTCFullYear()} ${esc(o.pub.name)}${socialHtml ? ` · ${socialHtml}` : ""} · <a href="${esc(o.base)}/rss.xml">${t.rss}</a>${NAV_EXTRA.get(o.pub)?.sponsor ? ` · <a href="${esc(o.base)}/sponsor">${esc(kitStrings(o.lang).advertise)}</a>` : ""}</span>${badge}</div></footer></body></html>`;
 }
 
 function subscribeForm(env: Env, pub: Pub, lang: Lang, ref?: string | null) {
@@ -199,7 +200,9 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
   const products = sellOn ? await liveProducts(env, pub.id) : [];
   const tips = sellOn ? await tipSettings(env, pub.id) : null;
   const tipOn = !!tips?.enabled;
-  NAV_EXTRA.set(pub, { shop: products.length > 0, tip: tipOn });
+  const spons = sellOn ? await sponsorSettings(env, pub.id) : null;
+  const sponsorOn = openSlots(spons).length > 0;
+  NAV_EXTRA.set(pub, { shop: products.length > 0, tip: tipOn, sponsor: sponsorOn });
   const reader = await readReaderToken(env, readerFromCookie(req), pub.id, "session");
   const m = M[lang];
   const invited = ref ? `<p class="invited" style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--soft);font-weight:600">🎁 ${esc(t.invited)}</p>` : "";
@@ -225,6 +228,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     if (JSON.parse(pub.links || "[]").length) urls.push(`<url><loc>${xml(root)}/links</loc></url>`);
     if (products.length) urls.push(`<url><loc>${xml(root)}/shop</loc></url>`, ...products.map((p) => `<url><loc>${xml(root)}/shop/${xml(p.id)}</loc><lastmod>${new Date(p.updated_at).toISOString()}</lastmod></url>`));
     if (tipOn) urls.push(`<url><loc>${xml(root)}/tip</loc></url>`);
+    if (sponsorOn) urls.push(`<url><loc>${xml(root)}/sponsor</loc></url>`);
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" } });
   }
 
@@ -302,7 +306,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
 
   // ----- paid newsletter: plans, checkout, welcome, reader sign-in and account -----
   // These open payment sessions or set cookies: only a real GET (a HEAD or prefetch must not).
-  if (req && req.method !== "GET" && /^\/(subscribe|welcome|auth|logout|account|buy|tip\/pay|thanks)(\/|$)/.test(path)) return new Response(null, { status: 405, headers: { allow: "GET" } });
+  if (req && req.method !== "GET" && /^\/(subscribe|welcome|auth|logout|account|buy|tip\/pay|thanks|sponsor\/thanks)(\/|$)/.test(path)) return new Response(null, { status: 405, headers: { allow: "GET" } });
   const page = (title: string, bodyHtml: string, extra: Record<string, string> = {}, status = 200) =>
     new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${title} · ${pub.name}`, description: m.plansLead, canonical: `${root}/upgrade`, noindex: true, body: bodyHtml }), { status, headers: headers(env, { "cache-control": "no-store", ...extra }) });
   const note = (title: string, text: string, link?: [string, string]) => page(title, `<section class="hero"><h1>${esc(title)}</h1><p>${esc(text)}</p>${link ? `<p><a class="btn" href="${esc(link[0])}">${esc(link[1])}</a></p>` : ""}</section>`);
@@ -498,6 +502,55 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     }
   }
 
+  // ---------------------------------------------------------------- sponsorships (phase 5a): media kit
+  if (path === "/sponsor" || path === "/sponsor/thanks") {
+    if (!sponsorOn || !spons || !pa) return notFound(env, pub, base, lang, pages);
+    const k = kitStrings(lang);
+    if (path === "/sponsor/thanks") {
+      const sid = url.searchParams.get("session_id") ?? "";
+      if (!/^cs_[A-Za-z0-9_]{8,200}$/.test(sid)) return notFound(env, pub, base, lang, pages);
+      try {
+        const session = await creatorCall<{ id: string; mode: string; payment_status: string; payment_intent: string | null; metadata: Record<string, string> }>(env, pa, "GET", `/v1/checkout/sessions/${sid}`);
+        if (session.metadata?.nm_pub !== pub.id || session.metadata?.nm_kind !== "ad") return notFound(env, pub, base, lang, pages);
+        const b = (await recordAdPayment(env, pa, session)) ?? (await env.DB.prepare("SELECT * FROM ad_bookings WHERE id = ? AND publication_id = ?").bind(session.metadata.nm_booking ?? "", pub.id).first<BookingRow>());
+        if (!b || session.payment_status !== "paid") return note(m.plans, sm.pendingText);
+        return note(k.thanks, k.thanksText, [await reportUrl(env, b.id), k.report]);
+      } catch (e) {
+        console.log(JSON.stringify({ level: "warn", ad_thanks: String(e).slice(0, 300), pub: pub.id }));
+        return note(k.thanks, k.thanksText);
+      }
+    }
+    const st = await audienceStats(env, pub, spons);
+    const slots = openSlots(spons);
+    const fmtD = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" });
+    const measured = new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric" }).format(new Date(st.measured_at));
+    const stat = (label: string, value: string) => `<div style="border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--soft)"><b style="display:block;font-size:28px;line-height:1.2">${esc(value)}</b><span style="color:var(--mut);font-size:14px">${esc(label)}</span></div>`;
+    const stats = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:8px 0 6px">${stat(k.subscribers, new Intl.NumberFormat(lang).format(st.subscribers))}${stat(k.openRate, pct(st.open_rate))}${stat(k.clickRate, pct(st.click_rate))}${stat(k.sends, String(st.sends_90d))}</div><p style="color:var(--mut);font-size:14px;margin:0 0 26px">✓ ${esc(k.verified(measured))}</p>`;
+    const taken: Record<string, string[]> = {};
+    for (const sl of slots) taken[sl] = await takenDates(env, pub.id, sl);
+    const slotCard = (sl: "top" | "bottom") => `<div style="border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:12px 0"><h3 style="margin:0 0 4px;font-size:19px">${esc(sl === "top" ? k.top : k.bottom)} · ${esc(money(slotPrice(spons, sl)!, spons.currency, lang))}</h3><p style="margin:0;color:var(--mut)">${esc(sl === "top" ? k.topHint : k.bottomHint)}</p>${taken[sl]!.length ? `<p style="margin:8px 0 0;font-size:14px;color:var(--mut)">${esc(k.taken(taken[sl]!.map((d) => fmtD.format(new Date(`${d}T12:00:00Z`))).join(", ")))}</p>` : ""}</div>`;
+    const info = [spons.category ? `<p><b>${esc(k.category)}:</b> ${esc(spons.category)}</p>` : "", spons.audience ? `<h2>${esc(k.about)}</h2><p>${esc(spons.audience).replace(/\n/g, "<br>")}</p>` : "", spons.guidelines ? `<h2>${esc(k.rules)}</h2><p>${esc(spons.guidelines).replace(/\n/g, "<br>")}</p>` : ""].join("");
+    const firstDate = addDays(today(), Math.max(0, spons.min_days_ahead));
+    const field = (label: string, input: string) => `<label style="display:block;margin:0 0 14px;font-weight:600;font-size:15px">${esc(label)}${input}</label>`;
+    const inp = (name: string, type: string, max: number, required = true, extra = "") => `<input name="${name}" type="${type}" maxlength="${max}" ${required ? "required" : ""} ${extra} style="display:block;width:100%;box-sizing:border-box;margin-top:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:11px 14px;font:inherit;font-size:16px;font-weight:400">`;
+    const form = `<form method="post" action="${esc(env.PUBLIC_URL.replace(/\/$/, ""))}/g/sponsor/${esc(pub.id)}" style="border:1px solid var(--line);border-radius:18px;padding:22px;margin:22px 0;text-align:left"><h2 style="margin-top:0">${esc(k.form)}</h2>
+${field(k.slot, `<select name="slot" required style="display:block;width:100%;margin-top:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:11px 14px;font:inherit;font-size:16px;font-weight:400">${slots.map((sl) => `<option value="${sl}">${esc(sl === "top" ? k.top : k.bottom)} · ${esc(money(slotPrice(spons, sl)!, spons.currency, lang))}</option>`).join("")}</select>`)}
+${field(k.date, inp("run_date", "date", 10, true, `min="${firstDate}" max="${addDays(today(), 180)}" value="${firstDate}"`))}
+${field(k.name, inp("advertiser_name", "text", AD_LIMITS.advertiser_name))}
+${field(k.email, inp("advertiser_email", "email", 200, true, 'autocomplete="email"'))}
+${field(k.headline, inp("headline", "text", AD_LIMITS.headline))}
+${field(k.body, `<textarea name="body" required maxlength="${AD_LIMITS.body}" rows="4" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:11px 14px;font:inherit;font-size:16px;font-weight:400"></textarea>`)}
+${field(k.cta, inp("cta", "text", AD_LIMITS.cta))}
+${field(k.link, inp("link_url", "url", AD_LIMITS.url, true, 'placeholder="https://"'))}
+${field(k.image, inp("image_url", "url", AD_LIMITS.url, false, 'placeholder="https://"'))}
+<div style="position:absolute;left:-9999px" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div>
+<button class="btn" type="submit">${esc(k.pay)}</button><p style="margin:12px 0 0;font-size:14px;color:var(--mut)">${esc(k.terms)}</p></form>`;
+    const body = `<section class="hero" style="padding-bottom:6px"><h1>${esc(k.title(pub.name))}</h1><p>${esc(k.lead(pub.name))}</p></section>${stats}${slots.map(slotCard).join("")}<div class="content">${info}<h2>${esc(k.how)}</h2><ol>${k.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>${form}`;
+    const lowest = Math.min(...slots.map((sl) => slotPrice(spons, sl)!));
+    const jsonld = [{ "@context": "https://schema.org", "@type": "Service", name: k.title(pub.name), serviceType: "Newsletter sponsorship", provider: { "@type": "Organization", name: pub.name, url: `${root}/` }, url: `${root}/sponsor`, offers: slots.map((sl) => ({ "@type": "Offer", name: sl === "top" ? k.top : k.bottom, price: (slotPrice(spons, sl)! / 100).toFixed(2), priceCurrency: spons.currency.toUpperCase() })) }];
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${k.title(pub.name)}`, description: `${k.lead(pub.name)} ${k.from} ${money(lowest, spons.currency, lang)}.`.slice(0, 160), canonical: `${root}/sponsor`, jsonld, body }), { headers: headers(env, { "cache-control": "no-store" }) });
+  }
+
   if (path === "/links") {
     const links = JSON.parse(pub.links || "[]") as { label: string; url: string }[];
     if (!links.length) return notFound(env, pub, base, lang, pages);
@@ -573,4 +626,31 @@ export async function serveNewsletterSitemapIndex(env: Env): Promise<Response> {
   const base = (env.APP_URL ?? env.PUBLIC_URL).replace(/\/$/, "");
   const items = rows.results.filter(isVisible).map((p) => `<sitemap><loc>${xml(`${base}/n/${p.slug}/sitemap.xml`)}</loc><lastmod>${new Date(p.updated_at).toISOString()}</lastmod></sitemap>`);
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items.join("")}</sitemapindex>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=600" } });
+}
+
+/** novaemail.online/sponsors: newsletters that sell sponsorships, with their measured audience and lowest price. */
+export async function serveSponsorDirectory(env: Env, url: URL, req?: Request): Promise<Response> {
+  const q = url.searchParams.get("lang") ?? "";
+  const al = req?.headers.get("accept-language") ?? "";
+  const lang: Lang = q === "pt" || q === "pt-BR" || (!q && /^pt/i.test(al)) ? "pt-BR" : q === "es" || (!q && /^es/i.test(al)) ? "es" : "en";
+  const k = kitStrings(lang);
+  const rows = await env.DB.prepare(`${PUB_SQL} JOIN sponsor_settings s ON s.publication_id = p.id JOIN payout_accounts pa ON pa.account_id = p.account_id WHERE s.enabled = 1 AND (s.top_cents IS NOT NULL OR s.bottom_cents IS NOT NULL) AND pa.charges_enabled = 1 AND pa.webhook_id IS NOT NULL AND pa.secret_key IS NOT NULL ORDER BY p.updated_at DESC LIMIT 200`).all<Pub>();
+  const cards: { html: string; subs: number }[] = [];
+  for (const pub of rows.results.filter(isVisible)) {
+    const s = await sponsorSettings(env, pub.id);
+    if (!s || !openSlots(s).length) continue;
+    const st = await audienceStats(env, pub, s);
+    const lowest = Math.min(...openSlots(s).map((sl) => slotPrice(s, sl)!));
+    const kit = `${siteUrl(env, pub)}/sponsor`;
+    cards.push({
+      subs: st.subscribers,
+      html: `<a href="${esc(kit)}" style="display:block;border:1px solid #e4e4e7;border-radius:16px;padding:18px 20px;text-decoration:none;color:inherit;background:#fff"><div style="display:flex;gap:12px;align-items:center">${pub.logo_url ? `<img src="${esc(pub.logo_url)}" alt="" width="44" height="44" style="border-radius:12px;object-fit:cover">` : ""}<div><b style="font-size:18px">${esc(pub.name)}</b>${s.category ? `<div style="color:#71717a;font-size:14px">${esc(s.category)}</div>` : ""}</div></div>${pub.tagline ? `<p style="margin:10px 0 0;color:#3f3f46">${esc(pub.tagline)}</p>` : ""}<p style="margin:12px 0 0;font-size:14px;color:#3f3f46"><b>${esc(new Intl.NumberFormat(lang).format(st.subscribers))}</b> ${esc(k.subscribers.toLowerCase())} · <b>${esc(pct(st.open_rate))}</b> ${esc(k.openRate.toLowerCase())} · ${esc(k.from)} <b>${esc(money(lowest, s.currency, lang))}</b></p></a>`,
+    });
+  }
+  cards.sort((a, b) => b.subs - a.subs);
+  const base = (env.APP_URL ?? env.PUBLIC_URL).replace(/\/$/, "");
+  const canonical = `${base}/sponsors${lang === "en" ? "" : `?lang=${lang === "pt-BR" ? "pt" : "es"}`}`;
+  const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: k.directory, description: k.directoryLead, url: canonical };
+  const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(k.directory)} · NovaMail</title><meta name="description" content="${esc(k.directoryLead.slice(0, 160))}"><link rel="canonical" href="${esc(canonical)}"><link rel="alternate" hreflang="en" href="${esc(base)}/sponsors"><link rel="alternate" hreflang="pt-BR" href="${esc(base)}/sponsors?lang=pt"><link rel="alternate" hreflang="es" href="${esc(base)}/sponsors?lang=es"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script><style>body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#fafafa;color:#18181b;padding:36px 16px}main{max-width:760px;margin:0 auto}h1{font-size:32px;line-height:1.2;margin:0 0 10px}.g{display:grid;gap:12px;margin-top:24px}nav{font-size:14px;margin-bottom:22px}nav a{color:#71717a;margin-right:12px}</style></head><body><main><nav><a href="${esc(base)}/">NovaMail</a><a href="${esc(base)}/sponsors">English</a><a href="${esc(base)}/sponsors?lang=pt">Português</a><a href="${esc(base)}/sponsors?lang=es">Español</a></nav><h1>${esc(k.directory)}</h1><p style="color:#3f3f46">${esc(k.directoryLead)}</p><div class="g">${cards.map((c) => c.html).join("") || `<p style="color:#71717a">—</p>`}</div></main></body></html>`;
+  return new Response(html, { headers: headers(env, { "cache-control": "public, max-age=600" }) });
 }

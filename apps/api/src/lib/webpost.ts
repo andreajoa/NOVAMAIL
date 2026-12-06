@@ -5,7 +5,7 @@ import { sanitizeHtml } from "@novamail/email";
 import { personalizeHtml } from "../routes/marketing";
 
 /** Slugs a publication cannot use for pages, because the site already serves these paths. */
-export const RESERVED_SLUGS = new Set(["p", "rss", "rss.xml", "feed", "sitemap.xml", "robots.txt", "links", "subscribe", "archive", "api", "admin", "login", "static", "assets", "favicon.ico", "n", "r", "recommendations", "poll", "upgrade", "subscribe", "welcome", "login", "auth", "logout", "account", "shop", "buy", "tip", "thanks"]);
+export const RESERVED_SLUGS = new Set(["p", "rss", "rss.xml", "feed", "sitemap.xml", "robots.txt", "links", "subscribe", "archive", "api", "admin", "login", "static", "assets", "favicon.ico", "n", "r", "recommendations", "poll", "upgrade", "subscribe", "welcome", "login", "auth", "logout", "account", "shop", "buy", "tip", "thanks", "sponsor", "sponsors"]);
 
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
 

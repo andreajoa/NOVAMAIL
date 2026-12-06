@@ -529,6 +529,18 @@ publications.patch("/:id", async (c) => {
 publications.delete("/:id", async (c) => {
   const p = c.get("principal");
   const cur = await ownPub(c.env, c.req.param("id"), p.accountId);
+  // Paid sponsorships that haven't gone out yet can never go out now: refund them first (the advertiser is e-mailed).
+  const owed = await c.env.DB.prepare("SELECT * FROM ad_bookings WHERE publication_id = ? AND status IN ('pending_review', 'approved')").bind(cur.id).all<import("../lib/ads").BookingRow>();
+  if (owed.results.length) {
+    const { refundBooking } = await import("../lib/ads");
+    for (const b of owed.results) {
+      try {
+        await refundBooking(c.env, b, "expired", "newsletter website deleted");
+      } catch {
+        throw errors.conflict(`${owed.results.length} paid sponsorship(s) couldn't be refunded automatically. Check your Stripe connection (Monetize → Stripe), then delete the website again.`);
+      }
+    }
+  }
   if (cur.domain_ref && saasReady(c.env)) await cf(c.env, "DELETE", `/custom_hostnames/${cur.domain_ref}`).catch(() => null);
   // Digital product files live in the private media store; the sales records stay for the creator's books.
   const files = await c.env.DB.prepare("SELECT file_key FROM digital_products WHERE publication_id = ? AND file_key IS NOT NULL").bind(cur.id).all<{ file_key: string }>();
@@ -544,6 +556,8 @@ publications.delete("/:id", async (c) => {
     c.env.DB.prepare("UPDATE polls SET publication_id = NULL WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("DELETE FROM digital_products WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("DELETE FROM tip_settings WHERE publication_id = ?").bind(cur.id),
+    c.env.DB.prepare("DELETE FROM sponsor_settings WHERE publication_id = ?").bind(cur.id),
+    c.env.DB.prepare("DELETE FROM ad_bookings WHERE publication_id = ? AND status = 'pending_payment'").bind(cur.id),
     c.env.DB.prepare("DELETE FROM publications WHERE id = ?").bind(cur.id),
   ]);
   return c.json({ object: "publication", id: cur.id, deleted: true });

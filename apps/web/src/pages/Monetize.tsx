@@ -6,6 +6,7 @@ import { api } from "../api";
 import { date, lang, num } from "../i18n";
 import { Button, Card, CopyButton, Empty, ErrorText, Input, PageTitle } from "../ui";
 import { Products, Sales, SHOP_L, Tips } from "./Shop";
+import { ADS_L, Sponsorships } from "./Sponsors";
 
 const pt = lang === "pt";
 const sel = "h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm dark:border-zinc-800 dark:bg-zinc-900";
@@ -18,6 +19,7 @@ const PERMS: [string, string, string][] = [
   ["Checkout Sessions", "Escrita", "Write"],
   ["Customer portal", "Escrita", "Write"],
   ["Webhook Endpoints", "Escrita", "Write"],
+  ["Refunds", "Escrita", "Write"],
   ["Subscriptions, Customers", "Leitura", "Read"],
   ["Account (Connect → Accounts)", "Leitura (opcional)", "Read (optional)"],
 ];
@@ -337,7 +339,7 @@ function Subscribers({ pubId }: { pubId: string }) {
 export function Monetize() {
   const q = useQuery({ queryKey: ["monetize"], queryFn: () => api("/monetize") });
   const [pubId, setPubId] = useState<string>("");
-  const [tab, setTab] = useState<"plans" | "coupons" | "subs" | "products" | "tips" | "sales">("plans");
+  const [tab, setTab] = useState<"plans" | "coupons" | "subs" | "products" | "tips" | "sales" | "ads">("plans");
   const d = q.data;
   const sites: any[] = d?.sites ?? [];
   const site = sites.find((x) => x.id === pubId) ?? sites[0];
@@ -355,7 +357,7 @@ export function Monetize() {
               <div className="flex flex-wrap items-center gap-3">
                 {sites.length > 1 && <div className="w-64"><select className={sel} value={site?.id} onChange={(e) => setPubId(e.target.value)}>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>}
                 <div className="flex flex-1 flex-wrap gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
-                  {([["plans", L.plans], ["coupons", L.coupons], ["subs", L.subs], ["products", SHOP_L.products], ["tips", SHOP_L.tips], ["sales", SHOP_L.sales]] as const).map(([k, l]) => (
+                  {([["plans", L.plans], ["coupons", L.coupons], ["subs", L.subs], ["products", SHOP_L.products], ["tips", SHOP_L.tips], ["ads", ADS_L.tab], ["sales", SHOP_L.sales]] as const).map(([k, l]) => (
                     <button key={k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${tab === k ? "bg-white shadow-sm dark:bg-zinc-950" : "text-zinc-500"}`}>{l}</button>
                   ))}
                 </div>
@@ -365,6 +367,7 @@ export function Monetize() {
               {site && tab === "subs" && <Subscribers key={site.id} pubId={site.id} />}
               {site && tab === "products" && <Products key={site.id} pubId={site.id} />}
               {site && tab === "tips" && <Tips key={site.id} pubId={site.id} />}
+              {site && tab === "ads" && <Sponsorships key={site.id} pubId={site.id} />}
               {site && tab === "sales" && <Sales key={site.id} pubId={site.id} />}
             </>
           ) : <Card><p className="text-sm text-zinc-500">{L.noSites}</p></Card>)}
