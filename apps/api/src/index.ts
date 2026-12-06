@@ -41,7 +41,7 @@ export { NovaDB } from "./lib/dodb";
 import { publications, refreshPendingSiteDomains } from "./routes/publications";
 import { growthPublications, polls } from "./routes/growth";
 import { monetize, monetizePublications } from "./routes/monetize";
-import { publicMonetize, stripeConnectHooks } from "./routes/monetize-public";
+import { publicMonetize, stripeCreatorHooks } from "./routes/monetize-public";
 import { publicGrowth } from "./routes/growth-public";
 import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath } from "./routes/newsletter-site";
 
@@ -122,7 +122,7 @@ app.route("/hooks/postal", postalHooks);
 // Amazon SES events via SNS (signature-verified, our topic only).
 app.route("/hooks/ses", sesHooks);
 app.route("/hooks/stripe", stripeHooks);
-app.route("/hooks/stripe-connect", stripeConnectHooks);
+app.route("/hooks/stripe-creator", stripeCreatorHooks);
 app.route("/u", unsubscribe);
 app.route("/f", publicForms);
 app.route("/g", publicGrowth);

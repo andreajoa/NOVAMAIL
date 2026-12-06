@@ -1,7 +1,7 @@
 // Paid newsletters (phase 4): connect Stripe, paid plans, coupons and paying subscribers. 0% NovaMail fee.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CreditCard, Download, ExternalLink, Pencil, Plus, RefreshCw, Tag, Trash2, Users, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../api";
 import { date, lang, num } from "../i18n";
 import { Button, Card, CopyButton, Empty, ErrorText, Input, PageTitle } from "../ui";
@@ -10,7 +10,16 @@ const pt = lang === "pt";
 const sel = "h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm dark:border-zinc-800 dark:bg-zinc-900";
 const area = "w-full rounded-lg border border-zinc-200 bg-white p-3 text-sm leading-relaxed dark:border-zinc-800 dark:bg-zinc-950";
 const CURRENCIES = ["brl", "usd", "eur", "gbp", "cad", "aud", "mxn"];
-const COUNTRIES: [string, string][] = [["BR", "Brasil"], ["US", "United States"], ["PT", "Portugal"], ["CA", "Canada"], ["GB", "United Kingdom"], ["AU", "Australia"], ["MX", "México"], ["ES", "España"], ["DE", "Deutschland"], ["FR", "France"], ["IE", "Ireland"], ["NZ", "New Zealand"]];
+/** What a restricted key needs (Stripe → Developers → API keys → Create restricted key). */
+const PERMS: [string, string, string][] = [
+  ["Products, Prices", "Escrita", "Write"],
+  ["Coupons, Promotion codes", "Escrita", "Write"],
+  ["Checkout Sessions", "Escrita", "Write"],
+  ["Customer portal", "Escrita", "Write"],
+  ["Webhook Endpoints", "Escrita", "Write"],
+  ["Subscriptions, Customers", "Leitura", "Read"],
+  ["Account (Connect → Accounts)", "Leitura (opcional)", "Read (optional)"],
+];
 
 const money = (cents: number | null | undefined, cur: string) => {
   if (cents == null) return "—";
@@ -27,8 +36,8 @@ const L = pt
   ? {
       title: "Monetizar", lead: "Venda assinaturas da sua newsletter. O NovaMail cobra 0% de taxa: o dinheiro cai direto na sua conta Stripe, e você paga só a taxa normal da Stripe.",
       off: "Os pagamentos ainda não estão ligados neste servidor do NovaMail.",
-      stripe: "Conta Stripe", notConnected: "Para receber, conecte uma conta Stripe. A conta é sua: você vê tudo no painel da Stripe, recebe direto no seu banco e cuida de reembolsos.",
-      country: "País da sua empresa ou seu", connect: "Conectar Stripe", oauth: "Já tenho conta Stripe", pending: "Falta terminar o cadastro na Stripe", pendingText: "A Stripe pede alguns dados (documento, conta bancária) antes de liberar os pagamentos.", finish: "Terminar cadastro na Stripe", ready: "Pronta para receber pagamentos", payouts: "Repasses ao banco", on: "ligados", offw: "ainda não", refresh: "Atualizar", openStripe: "Abrir painel da Stripe", missing: "A Stripe ainda pede",
+      stripe: "Conta Stripe", notConnected: "Para receber, ligue a SUA conta Stripe. Cole aqui a chave secreta dela. O dinheiro cai direto na sua Stripe, e reembolsos ficam com você no painel da Stripe.",
+      keyLabel: "Chave secreta da Stripe", keyPh: "rk_live_… ou sk_live_…", keyHelp: "Onde achar: painel da Stripe → Desenvolvedores → Chaves de API. A mais segura é uma chave restrita (rk_live_) só com as permissões abaixo. A chave fica guardada criptografada e nunca aparece de novo.", perms: "Permissões da chave restrita", connect: "Ligar minha Stripe", replace: "Trocar chave", disconnect: "Desligar", disconnectQ: "Desligar a Stripe? Os planos e cupons saem de venda.", pending: "A Stripe ainda não libera cobranças", pendingText: "Termine a ativação da conta no painel da Stripe (documento e conta bancária). Depois clique em Atualizar.", ready: "Pronta para receber pagamentos", test: "modo de teste", on: "ligados", offw: "ainda não", payouts: "Repasses ao banco", refresh: "Atualizar", openStripe: "Abrir painel da Stripe", missing: "A Stripe ainda pede", key: "Chave",
       site: "Site", noSites: "Crie um site de newsletter primeiro (menu Site da newsletter).", plans: "Planos", coupons: "Cupons", subs: "Assinantes pagos", upgradePage: "Página de planos",
       newPlan: "Novo plano", name: "Nome do plano", namePh: "Ex.: Premium", desc: "Descrição (opcional)", currency: "Moeda", monthly: "Preço mensal", yearly: "Preço anual", priceHint: "Deixe em branco o que não quiser oferecer.", trial: "Dias de teste grátis", benefits: "Benefícios (um por linha)", benefitsPh: "Edição extra toda sexta\nArquivo completo\nComunidade", create: "Criar plano", save: "Salvar", cancel: "Cancelar",
       perMonth: "/mês", perYear: "/ano", trialDays: (n: number) => `${n} dias grátis`, archive: "Tirar de venda", archiveQ: "Tirar este plano de venda? Quem já assina continua até cancelar.", noPlans: "Nenhum plano ainda.", priceNote: "Mudar o preço vale para novos assinantes; quem já assina continua pagando o valor antigo.", link: "Link direto",
@@ -40,8 +49,8 @@ const L = pt
   : {
       title: "Monetize", lead: "Sell subscriptions to your newsletter. NovaMail takes a 0% fee: money goes straight to your Stripe account, and you only pay Stripe's normal fee.",
       off: "Payments are not enabled on this NovaMail server yet.",
-      stripe: "Stripe account", notConnected: "To get paid, connect a Stripe account. The account is yours: you see everything in the Stripe Dashboard, get paid to your bank and handle refunds.",
-      country: "Country of your business or you", connect: "Connect Stripe", oauth: "I already have Stripe", pending: "Finish your Stripe sign-up", pendingText: "Stripe needs a few details (ID, bank account) before it turns payments on.", finish: "Finish on Stripe", ready: "Ready to take payments", payouts: "Payouts to your bank", on: "on", offw: "not yet", refresh: "Refresh", openStripe: "Open Stripe Dashboard", missing: "Stripe still needs",
+      stripe: "Stripe account", notConnected: "To get paid, connect YOUR Stripe account by pasting its secret key here. Money goes straight to your Stripe; refunds stay with you in the Stripe Dashboard.",
+      keyLabel: "Stripe secret key", keyPh: "rk_live_… or sk_live_…", keyHelp: "Where to find it: Stripe Dashboard → Developers → API keys. The safest is a restricted key (rk_live_) with only the permissions below. The key is stored encrypted and is never shown again.", perms: "Restricted key permissions", connect: "Connect my Stripe", replace: "Replace key", disconnect: "Disconnect", disconnectQ: "Disconnect Stripe? Your plans and coupons stop selling.", pending: "Stripe isn't taking charges yet", pendingText: "Finish activating your account in the Stripe Dashboard (ID and bank account). Then click Refresh.", ready: "Ready to take payments", test: "test mode", on: "on", offw: "not yet", payouts: "Payouts to your bank", refresh: "Refresh", openStripe: "Open Stripe Dashboard", missing: "Stripe still needs", key: "Key",
       site: "Website", noSites: "Create a newsletter website first (Newsletter website menu).", plans: "Plans", coupons: "Coupons", subs: "Paid subscribers", upgradePage: "Plans page",
       newPlan: "New plan", name: "Plan name", namePh: "E.g. Premium", desc: "Description (optional)", currency: "Currency", monthly: "Monthly price", yearly: "Yearly price", priceHint: "Leave blank what you don't want to offer.", trial: "Free trial days", benefits: "Benefits (one per line)", benefitsPh: "Extra edition every Friday\nFull archive\nCommunity", create: "Create plan", save: "Save", cancel: "Cancel",
       perMonth: "/month", perYear: "/year", trialDays: (n: number) => `${n}-day free trial`, archive: "Stop selling", archiveQ: "Stop selling this plan? Current subscribers keep it until they cancel.", noPlans: "No plans yet.", priceNote: "A new price applies to new subscribers; current ones keep paying what they pay.", link: "Direct link",
@@ -65,40 +74,71 @@ const Stat = ({ label, value }: { label: string; value: React.ReactNode }) => (
   </div>
 );
 
+function KeyForm({ onCancel }: { onCancel?: () => void }) {
+  const qc = useQueryClient();
+  const [key, setKey] = useState("");
+  const save = useMutation({ mutationFn: () => api("/monetize/stripe-key", { body: { secret_key: key.trim() } }), onSuccess: () => (setKey(""), qc.invalidateQueries({ queryKey: ["monetize"] }), onCancel?.()) });
+  return (
+    <form className="space-y-3" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
+      <Field label={L.keyLabel} hint={L.keyHelp}>
+        <Input type="password" autoComplete="off" spellCheck={false} required value={key} onChange={(e) => setKey(e.target.value)} placeholder={L.keyPh} className="font-mono" />
+      </Field>
+      <details className="text-xs text-zinc-500">
+        <summary className="cursor-pointer font-medium">{L.perms}</summary>
+        <ul className="mt-2 space-y-0.5">{PERMS.map(([r, p1, e1]) => <li key={r}><b className="text-zinc-700 dark:text-zinc-300">{r}</b>: {pt ? p1 : e1}</li>)}</ul>
+      </details>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={save.isPending || !key.trim()}>{save.isPending ? "…" : L.connect}</Button>
+        {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>{L.cancel}</Button>}
+      </div>
+      <ErrorText error={save.error} />
+    </form>
+  );
+}
+
 function StripeCard({ data }: { data: any }) {
   const qc = useQueryClient();
-  const [country, setCountry] = useState(pt ? "BR" : "US");
+  const [replacing, setReplacing] = useState(false);
   const done = () => qc.invalidateQueries({ queryKey: ["monetize"] });
-  const connect = useMutation({ mutationFn: () => api("/monetize/connect", { body: { country } }), onSuccess: (r) => (window.location.href = r.url) });
-  const oauth = useMutation({ mutationFn: () => api("/monetize/connect/oauth", { method: "POST" }), onSuccess: (r) => (window.location.href = r.url) });
   const sync = useMutation({ mutationFn: () => api("/monetize/sync", { method: "POST" }), onSuccess: done });
+  const off = useMutation({ mutationFn: () => api("/monetize/stripe-key", { method: "DELETE" }), onSuccess: done });
   const s = data.stripe;
   return (
     <Card title={<span className="flex items-center gap-2"><CreditCard size={15} /> {L.stripe}</span>} action={s && <Button variant="ghost" disabled={sync.isPending} onClick={() => sync.mutate()}><RefreshCw size={14} /> {L.refresh}</Button>}>
       {!s ? (
         <>
           <p className="mb-4 text-sm text-zinc-500">{L.notConnected}</p>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="w-56"><Field label={L.country}><select className={sel} value={country} onChange={(e) => setCountry(e.target.value)}>{COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></Field></div>
-            <Button disabled={connect.isPending} onClick={() => connect.mutate()}>{connect.isPending ? "…" : L.connect}</Button>
-            {data.oauth_available && <Button variant="ghost" disabled={oauth.isPending} onClick={() => oauth.mutate()}>{L.oauth}</Button>}
-          </div>
+          <KeyForm />
         </>
-      ) : s.ready ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="flex items-center gap-1.5 font-semibold text-emerald-600"><Check size={16} /> {L.ready}</span>
-          <span className="text-zinc-500">{L.payouts}: {s.payouts_enabled ? L.on : L.offw}</span>
-          <a href="https://dashboard.stripe.com" target="_blank" rel="noreferrer" className="ml-auto flex items-center gap-1 font-medium">{L.openStripe} <ExternalLink size={13} /></a>
-        </div>
       ) : (
         <>
-          <p className="mb-1 text-sm font-semibold text-amber-600">{L.pending}</p>
-          <p className="mb-3 text-sm text-zinc-500">{L.pendingText}</p>
-          {s.requirements?.length > 0 && <p className="mb-3 text-xs text-zinc-500">{L.missing}: {s.requirements.slice(0, 6).join(", ")}</p>}
-          <Button disabled={connect.isPending} onClick={() => connect.mutate()}>{L.finish}</Button>
+          {s.ready ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="flex items-center gap-1.5 font-semibold text-emerald-600"><Check size={16} /> {L.ready}</span>
+              {s.mode === "test" && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">{L.test}</span>}
+              <span className="text-zinc-500">{L.payouts}: {s.payouts_enabled ? L.on : L.offw}</span>
+            </div>
+          ) : (
+            <>
+              <p className="mb-1 text-sm font-semibold text-amber-600">{L.pending}</p>
+              <p className="mb-1 text-sm text-zinc-500">{L.pendingText}</p>
+              {s.requirements?.length > 0 && <p className="text-xs text-zinc-500">{L.missing}: {s.requirements.slice(0, 6).join(", ")}</p>}
+            </>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-500">
+            {s.name && <span className="font-medium text-zinc-700 dark:text-zinc-300">{s.name}</span>}
+            {s.stripe_account && <span className="font-mono">{s.stripe_account}</span>}
+            <span>{L.key}: <span className="font-mono">{s.key_hint}</span></span>
+            <a href="https://dashboard.stripe.com" target="_blank" rel="noreferrer" className="flex items-center gap-1 font-medium">{L.openStripe} <ExternalLink size={12} /></a>
+            <span className="ml-auto flex gap-1">
+              <Button variant="ghost" onClick={() => setReplacing((v) => !v)}>{L.replace}</Button>
+              <Button variant="ghost" disabled={off.isPending} onClick={() => confirm(L.disconnectQ) && off.mutate()}>{L.disconnect}</Button>
+            </span>
+          </div>
+          {replacing && <div className="mt-4 border-t border-zinc-200 pt-4 dark:border-zinc-800"><KeyForm onCancel={() => setReplacing(false)} /></div>}
         </>
       )}
-      <ErrorText error={connect.error ?? oauth.error ?? sync.error} />
+      <ErrorText error={sync.error ?? off.error} />
     </Card>
   );
 }
@@ -294,14 +334,9 @@ function Subscribers({ pubId }: { pubId: string }) {
 }
 
 export function Monetize() {
-  const qc = useQueryClient();
   const q = useQuery({ queryKey: ["monetize"], queryFn: () => api("/monetize") });
   const [pubId, setPubId] = useState<string>("");
   const [tab, setTab] = useState<"plans" | "coupons" | "subs">("plans");
-  // Back from Stripe onboarding: refresh the account state right away.
-  useEffect(() => {
-    if (/[?&]stripe=done/.test(window.location.search)) api("/monetize/sync", { method: "POST" }).catch(() => null).finally(() => qc.invalidateQueries({ queryKey: ["monetize"] }));
-  }, [qc]);
   const d = q.data;
   const sites: any[] = d?.sites ?? [];
   const site = sites.find((x) => x.id === pubId) ?? sites[0];

@@ -1,13 +1,14 @@
-// Paid newsletters at 0% platform fee. Every charge is a *direct charge* on the creator's own Stripe
-// account (Stripe Connect, full Stripe Dashboard, the creator pays Stripe's fees and owns refunds and
-// disputes). NovaMail never touches the money: no application fee, no transfers.
+// Paid newsletters at 0% platform fee, on the creator's OWN regular Stripe account (no Stripe Connect):
+// the creator pastes a Stripe secret or restricted key, every call below runs with that key, and NovaMail
+// creates a webhook endpoint on that account. The money goes straight to the creator; Stripe fees, refunds
+// and disputes are theirs. NovaMail never touches the money.
 import type { Env } from "../env";
 import { base64url, b64decode, open, safeEqual, seal, uuidv7 } from "./crypto";
 import { emit } from "./events";
 import { applyTags, onAudienceJoin } from "../routes/funnels";
 import { layout, sendSystemEmail } from "./system-mail";
 
-/** Pinned so request/response shapes (and Connect webhook payloads) never change under us. */
+/** Pinned so request/response shapes (and webhook payloads) never change under us. */
 export const STRIPE_VERSION = "2024-06-20";
 const STRIPE = "https://api.stripe.com";
 
@@ -24,17 +25,15 @@ const form = (p: Params) =>
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
     .join("&");
 
-/** Raw Stripe REST call; `account` makes it a direct call on the creator's connected account. */
-export async function stripeCall<T = any>(env: Env, method: "GET" | "POST" | "DELETE", path: string, opts: { account?: string | null; body?: Params; idempotency?: string } = {}): Promise<T> {
-  if (!env.STRIPE_SECRET_KEY) throw new StripeError(503, "billing_disabled", "Payments are not enabled on this NovaMail server yet.");
+/** Raw Stripe REST call with the given secret/restricted key. */
+export async function stripeCall<T = any>(key: string, method: "GET" | "POST" | "DELETE", path: string, opts: { body?: Params; idempotency?: string } = {}): Promise<T> {
   const qs = method === "GET" && opts.body ? `?${form(opts.body)}` : "";
   const res = await fetch(`${STRIPE}${path}${qs}`, {
     method,
     headers: {
-      authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+      authorization: `Bearer ${key}`,
       "content-type": "application/x-www-form-urlencoded",
       "stripe-version": STRIPE_VERSION,
-      ...(opts.account ? { "stripe-account": opts.account } : {}),
       ...(opts.idempotency ? { "idempotency-key": opts.idempotency } : {}),
     },
     body: method !== "GET" && opts.body ? form(opts.body) : undefined,
@@ -44,11 +43,11 @@ export async function stripeCall<T = any>(env: Env, method: "GET" | "POST" | "DE
   return j;
 }
 
-// ---------------------------------------------------------------- connected account
+// ---------------------------------------------------------------- the creator's Stripe account
 
 export interface PayoutAccountRow {
   account_id: string;
-  stripe_account: string;
+  stripe_account: string | null;
   country: string | null;
   default_currency: string | null;
   charges_enabled: number;
@@ -56,48 +55,74 @@ export interface PayoutAccountRow {
   details_submitted: number;
   requirements: string;
   portal_config: string | null;
+  secret_key: string | null;
+  key_hint: string | null;
+  livemode: number;
+  webhook_id: string | null;
+  webhook_secret: string | null;
+  display_name: string | null;
   created_at: number;
   updated_at: number;
 }
 
-export const payoutAccount = (env: Env, accountId: string) => env.DB.prepare("SELECT * FROM payout_accounts WHERE account_id = ?").bind(accountId).first<PayoutAccountRow>();
+/** The NovaMail account's Stripe connection, only when it holds a usable key. */
+export const payoutAccount = (env: Env, accountId: string) => env.DB.prepare("SELECT * FROM payout_accounts WHERE account_id = ? AND secret_key IS NOT NULL").bind(accountId).first<PayoutAccountRow>();
 
-/** Copies the Stripe account state (from a retrieve or an account.updated event) into our row. */
-export async function saveAccountState(env: Env, acct: { id: string; country?: string; default_currency?: string; charges_enabled?: boolean; payouts_enabled?: boolean; details_submitted?: boolean; requirements?: { currently_due?: string[] } }) {
+/** The creator's key, unsealed (never returned by the API, never logged). */
+export const creatorKey = (env: Env, pa: Pick<PayoutAccountRow, "secret_key">) => open(pa.secret_key!, env.ENCRYPTION_KEY);
+
+/** Stripe call on the creator's account. */
+export async function creatorCall<T = any>(env: Env, pa: PayoutAccountRow, method: "GET" | "POST" | "DELETE", path: string, opts: { body?: Params; idempotency?: string } = {}) {
+  return stripeCall<T>(await creatorKey(env, pa), method, path, opts);
+}
+
+export const KEY_RE = /^(sk|rk)_(live|test)_[A-Za-z0-9]{10,250}$/;
+export const keyHint = (k: string) => `${k.slice(0, 8)}…${k.slice(-4)}`;
+
+type StripeAccount = { id: string; country?: string; default_currency?: string; charges_enabled?: boolean; payouts_enabled?: boolean; details_submitted?: boolean; requirements?: { currently_due?: string[] }; settings?: { dashboard?: { display_name?: string | null } }; business_profile?: { name?: string | null } };
+
+/** Reads the account behind a key. Restricted keys without "Account: read" still work: we just know less. */
+export async function readStripeAccount(key: string): Promise<StripeAccount | null> {
+  try {
+    return await stripeCall<StripeAccount>(key, "GET", "/v1/account");
+  } catch (e) {
+    if (e instanceof StripeError && (e.status === 403 || e.code === "secret_key_required" || /permission/i.test(e.message))) return null;
+    throw e;
+  }
+}
+
+/** Copies the Stripe account state (from GET /v1/account or an account.updated event) into our row. */
+export async function saveAccountState(env: Env, accountId: string, acct: StripeAccount) {
   await env.DB.prepare(
-    "UPDATE payout_accounts SET country = COALESCE(?, country), default_currency = COALESCE(?, default_currency), charges_enabled = ?, payouts_enabled = ?, details_submitted = ?, requirements = ?, updated_at = ? WHERE stripe_account = ?",
-  ).bind(acct.country ?? null, acct.default_currency ?? null, acct.charges_enabled ? 1 : 0, acct.payouts_enabled ? 1 : 0, acct.details_submitted ? 1 : 0, JSON.stringify(acct.requirements?.currently_due ?? []), Date.now(), acct.id).run();
+    "UPDATE payout_accounts SET stripe_account = ?, country = COALESCE(?, country), default_currency = COALESCE(?, default_currency), charges_enabled = ?, payouts_enabled = ?, details_submitted = ?, requirements = ?, display_name = COALESCE(?, display_name), updated_at = ? WHERE account_id = ?",
+  )
+    .bind(acct.id, acct.country ?? null, acct.default_currency ?? null, acct.charges_enabled ? 1 : 0, acct.payouts_enabled ? 1 : 0, acct.details_submitted ? 1 : 0, JSON.stringify(acct.requirements?.currently_due ?? []), acct.settings?.dashboard?.display_name || acct.business_profile?.name || null, Date.now(), accountId)
+    .run();
 }
 
-export async function syncAccount(env: Env, accountId: string) {
-  const pa = await payoutAccount(env, accountId);
-  if (!pa) return null;
-  await saveAccountState(env, await stripeCall(env, "GET", `/v1/accounts/${pa.stripe_account}`));
-  return payoutAccount(env, accountId);
+export async function syncAccount(env: Env, pa: PayoutAccountRow) {
+  const acct = await readStripeAccount(await creatorKey(env, pa));
+  if (acct) await saveAccountState(env, pa.account_id, acct);
+  return payoutAccount(env, pa.account_id);
 }
 
-/** One Connect webhook endpoint for the whole platform, created on first use; its secret is sealed in the DB. */
-export const CONNECT_EVENTS = ["account.updated", "checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "invoice.payment_failed"];
-export async function ensureConnectWebhook(env: Env) {
-  const have = await env.DB.prepare("SELECT value FROM platform_settings WHERE key = 'connect_webhook'").first<{ value: string }>();
-  if (have) return;
-  const body: Params = { url: `${env.PUBLIC_URL.replace(/\/$/, "")}/hooks/stripe-connect`, connect: "true", api_version: STRIPE_VERSION, description: "NovaMail paid newsletters (Connect)" };
-  CONNECT_EVENTS.forEach((e, i) => (body[`enabled_events[${i}]`] = e));
-  const ep = await stripeCall<{ id: string; secret: string }>(env, "POST", "/v1/webhook_endpoints", { body, idempotency: `nm-connect-webhook-${env.PUBLIC_URL}` });
-  await env.DB.prepare("INSERT OR IGNORE INTO platform_settings (key, value, updated_at) VALUES ('connect_webhook', ?, ?)").bind(JSON.stringify({ id: ep.id, secret: await seal(ep.secret, env.ENCRYPTION_KEY) }), Date.now()).run();
+/** Events the webhook endpoint on the creator's account listens to. */
+export const CREATOR_EVENTS = ["account.updated", "checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"];
+export const creatorHookUrl = (env: Env, accountId: string) => `${env.PUBLIC_URL.replace(/\/$/, "")}/hooks/stripe-creator/${accountId}`;
+
+export async function createCreatorWebhook(env: Env, key: string, accountId: string) {
+  const body: Params = { url: creatorHookUrl(env, accountId), api_version: STRIPE_VERSION, description: "NovaMail: paid newsletter (do not delete)", "metadata[nm_account]": accountId };
+  CREATOR_EVENTS.forEach((e, i) => (body[`enabled_events[${i}]`] = e));
+  return stripeCall<{ id: string; secret: string }>(key, "POST", "/v1/webhook_endpoints", { body });
 }
-export async function connectWebhookSecret(env: Env) {
-  const row = await env.DB.prepare("SELECT value FROM platform_settings WHERE key = 'connect_webhook'").first<{ value: string }>();
-  if (!row) return null;
-  return open((JSON.parse(row.value) as { secret: string }).secret, env.ENCRYPTION_KEY);
-}
+
+export const creatorWebhookSecret = async (env: Env, pa: PayoutAccountRow) => (pa.webhook_secret ? open(pa.webhook_secret, env.ENCRYPTION_KEY) : null);
 
 /** Customer portal (cancel, change card, invoices) configured on the creator's account. */
 export async function portalConfig(env: Env, pa: PayoutAccountRow) {
   if (pa.portal_config) return pa.portal_config;
-  const cfg = await stripeCall<{ id: string }>(env, "POST", "/v1/billing_portal/configurations", {
-    account: pa.stripe_account,
-    idempotency: `nm-portal-${pa.stripe_account}`,
+  const cfg = await creatorCall<{ id: string }>(env, pa, "POST", "/v1/billing_portal/configurations", {
+    idempotency: `nm-portal-${pa.account_id}-${pa.webhook_id ?? ""}`,
     body: {
       "features[invoice_history][enabled]": "true",
       "features[payment_method_update][enabled]": "true",
@@ -192,17 +217,15 @@ type StripeSub = {
  * the newsletter's list, `paid` / `paid:<tier>` tags, webhooks and a note to the creator for new paying readers.
  * Subscriptions NovaMail didn't create (no nm_pub metadata) are the creator's other business: ignored.
  */
-export async function applySubscription(env: Env, stripeAccount: string, sub: StripeSub, knownEmail?: string | null) {
+export async function applySubscription(env: Env, pa: PayoutAccountRow, sub: StripeSub, knownEmail?: string | null) {
   const pubId = sub.metadata?.nm_pub;
   if (!pubId) return null;
-  const pa = await env.DB.prepare("SELECT account_id FROM payout_accounts WHERE stripe_account = ?").bind(stripeAccount).first<{ account_id: string }>();
-  if (!pa) return null;
   const pub = await env.DB.prepare("SELECT id, account_id, audience_id, name, language FROM publications WHERE id = ? AND account_id = ?").bind(pubId, pa.account_id).first<{ id: string; account_id: string; audience_id: string; name: string; language: string }>();
   if (!pub) return null;
   const prev = await env.DB.prepare("SELECT * FROM paid_subscriptions WHERE id = ?").bind(sub.id).first<PaidSubRow>();
   let email = (knownEmail ?? prev?.email ?? "").toLowerCase();
   if (!email) {
-    const cus = await stripeCall<{ email?: string | null }>(env, "GET", `/v1/customers/${sub.customer}`, { account: stripeAccount });
+    const cus = await creatorCall<{ email?: string | null }>(env, pa, "GET", `/v1/customers/${sub.customer}`);
     email = (cus.email ?? "").toLowerCase();
   }
   if (!email) return null;

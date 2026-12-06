@@ -2,15 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, fakePostal, testEnv, type FakePostal } from "./helpers";
 
 const OWNER = "test-owner-token";
-const CONNECT_SECRET = "whsec_connect_test";
+const KEY = "rk_live_fakeCreatorAbCd";
+const OTHER_KEY = "sk_live_fakeOtherWxYz";
 
 let postal: FakePostal;
-type Req = { method: string; path: string; account: string | null; body: URLSearchParams };
-let stripe: { calls: Req[]; sessions: Record<string, any>; subs: Record<string, any>; n: number };
+type Req = { method: string; path: string; auth: string | null; connectHeader: string | null; body: URLSearchParams };
+let stripe: { calls: Req[]; sessions: Record<string, any>; subs: Record<string, any>; hooks: Record<string, string>; n: number };
 
-/** In-memory Stripe for Connect calls (platform + creator accounts), layered over the Postal fake. */
+/** In-memory Stripe (regular accounts, called with the creator's own key), layered over the Postal fake. */
 function fakeStripe() {
-  stripe = { calls: [], sessions: {}, subs: {}, n: 0 };
+  stripe = { calls: [], sessions: {}, subs: {}, hooks: {}, n: 0 };
   const base = vi.mocked(globalThis.fetch).getMockImplementation()!;
   vi.mocked(globalThis.fetch).mockImplementation(async (input: any, init?: any) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -18,15 +19,20 @@ function fakeStripe() {
     const h = new Headers(init?.headers);
     const method = init?.method ?? "GET";
     const body = new URLSearchParams(method === "GET" ? url.search : String(init?.body ?? ""));
-    const req: Req = { method, path: url.pathname, account: h.get("stripe-account"), body };
-    stripe.calls.push(req);
+    const auth = h.get("authorization")?.replace(/^Bearer /, "") ?? null;
+    stripe.calls.push({ method, path: url.pathname, auth, connectHeader: h.get("stripe-account"), body });
     const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+    if (auth !== KEY && auth !== OTHER_KEY) return json({ error: { message: "Invalid API Key provided", type: "invalid_request_error" } }, 401);
     const id = (p: string) => `${p}_${++stripe.n}`;
     const p = url.pathname;
-    if (p === "/v1/accounts" && method === "POST") return json({ id: "acct_creator1", country: body.get("country"), default_currency: "brl", charges_enabled: false });
-    if (p.startsWith("/v1/accounts/")) return json({ id: "acct_creator1", country: "BR", default_currency: "brl", charges_enabled: true, payouts_enabled: true, details_submitted: true, requirements: { currently_due: [] } });
-    if (p === "/v1/account_links") return json({ url: "https://connect.stripe.com/setup/s/acct_creator1/xyz", expires_at: Math.floor(Date.now() / 1000) + 300 });
-    if (p === "/v1/webhook_endpoints") return json({ id: "we_1", secret: CONNECT_SECRET });
+    if (p === "/v1/account") return json({ id: auth === KEY ? "acct_creator1" : "acct_other", country: "BR", default_currency: "brl", charges_enabled: true, payouts_enabled: true, details_submitted: true, requirements: { currently_due: [] }, settings: { dashboard: { display_name: "Creator Co" } } });
+    if (p === "/v1/webhook_endpoints" && method === "POST") {
+      const secret = `whsec_${id("test")}`;
+      stripe.hooks[body.get("url")!] = secret;
+      return json({ id: id("we"), secret });
+    }
+    if (p.startsWith("/v1/webhook_endpoints/") && method === "DELETE") return json({ id: p.split("/")[3], deleted: true });
+    if (p === "/v1/prices" && method === "GET") return json({ object: "list", data: [] });
     if (p === "/v1/products" || p.startsWith("/v1/products/")) return json({ id: p.split("/")[3] ?? id("prod") });
     if (p === "/v1/prices") return json({ id: id(`price_${body.get("recurring[interval]")}`) });
     if (p.startsWith("/v1/prices/")) return json({ id: p.split("/")[3] });
@@ -49,10 +55,8 @@ function fakeStripe() {
 beforeEach(() => {
   postal = fakePostal();
   fakeStripe();
-  Object.assign(testEnv, { STRIPE_SECRET_KEY: "sk_test_x" });
 });
 afterEach(() => {
-  delete (testEnv as any).STRIPE_SECRET_KEY;
   vi.restoreAllMocks();
 });
 
@@ -72,12 +76,14 @@ async function site(path: string, headers: Record<string, string> = {}, method =
   return { status: r.status, headers: r.headers, text: await r.text() };
 }
 
-async function connectEvent(evt: Record<string, unknown>) {
+/** Delivers an event to the webhook endpoint NovaMail created for `accountId`, signed as Stripe would (or with `signAs`'s secret). */
+async function creatorEvent(accountId: string, evt: Record<string, unknown>, signAs = accountId) {
   const body = JSON.stringify(evt);
   const t = Math.floor(Date.now() / 1000);
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(CONNECT_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = Object.entries(stripe.hooks).find(([u]) => u.endsWith(`/hooks/stripe-creator/${signAs}`))![1];
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mac = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${body}`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  return call("/hooks/stripe-connect", { method: "POST", body, headers: { "content-type": "application/json", "stripe-signature": `t=${t},v1=${mac}` } });
+  return call(`/hooks/stripe-creator/${accountId}`, { method: "POST", body, headers: { "content-type": "application/json", "stripe-signature": `t=${t},v1=${mac}` } });
 }
 
 const subObj = (o: Record<string, unknown>) => ({
@@ -93,7 +99,7 @@ const subObj = (o: Record<string, unknown>) => ({
   ...o,
 });
 
-describe("paid newsletters (0% fee, Stripe Connect direct charges)", () => {
+describe("paid newsletters (0% fee, the creator's own Stripe account)", () => {
   it("connects Stripe, sells tiers with trial and coupon, unlocks paid posts and follows the subscription", async () => {
     const acc = await account();
     // Platform notices (new paid subscriber) go out from the system account.
@@ -108,37 +114,48 @@ describe("paid newsletters (0% fee, Stripe Connect direct charges)", () => {
     expect(m.body).toMatchObject({ available: true, platform_fee_percent: 0, stripe: null });
     expect((await call(`/publications/${pub.id}/tiers`, { method: "POST", token: acc.api_key, json: { name: "Premium", currency: "brl", monthly_cents: 1990 } })).status).toBe(409);
 
-    // 1. Connect: a creator-owned account (full Stripe Dashboard, creator pays fees and owns disputes) + onboarding link.
-    const con = await call("/monetize/connect", { method: "POST", token: acc.api_key, json: { country: "br" } });
-    expect(con.status).toBe(200);
-    expect(con.body.url).toContain("connect.stripe.com");
-    const created = stripe.calls.find((c) => c.path === "/v1/accounts")!;
-    expect(Object.fromEntries(created.body)).toMatchObject({ "controller[stripe_dashboard][type]": "full", "controller[fees][payer]": "account", "controller[losses][payments]": "stripe", country: "BR" });
+    // 1. Connect: the creator pastes their own Stripe key (regular account, no Connect).
+    expect((await call("/monetize/stripe-key", { method: "POST", token: acc.api_key, json: { secret_key: "pk_live_abcdefghijklmnop" } })).body.message).toContain("publishable");
+    expect((await call("/monetize/stripe-key", { method: "POST", token: acc.api_key, json: { secret_key: "hello" } })).status).toBe(422);
+    const bad = await call("/monetize/stripe-key", { method: "POST", token: acc.api_key, json: { secret_key: "rk_live_wrongwrongwrong1234" } });
+    expect(bad.status).toBe(422);
+    expect(bad.body.message).toContain("Invalid API Key");
+    const con = await call("/monetize/stripe-key", { method: "POST", token: acc.api_key, json: { secret_key: ` ${KEY} ` } });
+    expect(con.status).toBe(201);
+    expect(con.body).toMatchObject({ stripe_account: "acct_creator1", name: "Creator Co", mode: "live", key_hint: "rk_live_…AbCd", ready: true, webhook: true });
+    expect(JSON.stringify(con.body)).not.toContain(KEY);
     const hook = stripe.calls.find((c) => c.path === "/v1/webhook_endpoints")!;
-    expect(hook.body.get("connect")).toBe("true");
-    expect(hook.body.get("url")).toMatch(/\/hooks\/stripe-connect$/);
-    const sealed = await testEnv.DB.prepare("SELECT value FROM platform_settings WHERE key = 'connect_webhook'").first<{ value: string }>();
-    expect(sealed!.value).not.toContain(CONNECT_SECRET);
+    expect(hook.auth).toBe(KEY);
+    expect(hook.body.get("connect")).toBeNull();
+    expect(hook.body.get("url")).toMatch(new RegExp(`/hooks/stripe-creator/${acc.id}$`));
+    const stored = await testEnv.DB.prepare("SELECT secret_key, webhook_secret FROM payout_accounts WHERE account_id = ?").bind(acc.id).first<{ secret_key: string; webhook_secret: string }>();
+    expect(stored!.secret_key).not.toContain(KEY.slice(8));
+    expect(stored!.webhook_secret).not.toContain("whsec_");
+    // A sending-only key can't swap where the money goes.
+    const sk = await call("/api-keys", { method: "POST", token: acc.api_key, json: { name: "send", permission: "sending_access" } });
+    expect((await call("/monetize/stripe-key", { method: "POST", token: sk.body.token, json: { secret_key: OTHER_KEY } })).status).toBe(403);
 
-    // Not live until Stripe says the account can charge (account.updated webhook).
-    expect((await site(`/n/${pub.slug}/upgrade`)).status).toBe(404);
-    expect((await connectEvent({ id: "evt_a1", type: "account.updated", account: "acct_creator1", data: { object: { id: "acct_creator1", charges_enabled: true, payouts_enabled: true, details_submitted: true, requirements: { currently_due: [] } } } })).status).toBe(200);
+    // Stripe can switch charges off (account.updated); bad signatures are refused.
+    const acctObj = (charges: boolean) => ({ id: "acct_creator1", charges_enabled: charges, payouts_enabled: true, details_submitted: true, requirements: { currently_due: charges ? [] : ["external_account"] } });
+    expect((await creatorEvent(acc.id, { id: "evt_a0", type: "account.updated", data: { object: acctObj(false) } })).status).toBe(200);
+    expect((await call("/monetize", { token: acc.api_key })).body.stripe).toMatchObject({ ready: false, requirements: ["external_account"] });
+    await creatorEvent(acc.id, { id: "evt_a1", type: "account.updated", data: { object: acctObj(true) } });
     m = await call("/monetize", { token: acc.api_key });
     expect(m.body.stripe).toMatchObject({ ready: true, charges_enabled: true });
-    // Bad signature is refused.
-    expect((await call("/hooks/stripe-connect", { method: "POST", body: "{}", headers: { "stripe-signature": "t=1,v1=00" } })).status).toBe(400);
+    expect((await call(`/hooks/stripe-creator/${acc.id}`, { method: "POST", body: "{}", headers: { "stripe-signature": "t=1,v1=00" } })).status).toBe(400);
+    expect((await site(`/n/${pub.slug}/upgrade`)).status).toBe(404);
 
     // 2. Tier + coupon, created on the creator's account.
     const tier = await call(`/publications/${pub.id}/tiers`, { method: "POST", token: acc.api_key, json: { name: "Premium", currency: "brl", monthly_cents: 1990, yearly_cents: 19900, trial_days: 7, benefits: ["Edição extra toda sexta", "Arquivo completo"] } });
     expect(tier.status).toBe(201);
-    expect(stripe.calls.filter((c) => c.path === "/v1/prices").every((c) => c.account === "acct_creator1")).toBe(true);
+    expect(stripe.calls.filter((c) => c.path === "/v1/prices" && c.method === "POST").every((c) => c.auth === KEY)).toBe(true);
     expect((await call(`/publications/${pub.id}/tiers`, { method: "POST", token: acc.api_key, json: { name: "Free?", currency: "brl" } })).status).toBe(422);
     const cpn = await call(`/publications/${pub.id}/coupons`, { method: "POST", token: acc.api_key, json: { code: "amigo20", percent_off: 20 } });
     expect(cpn.status).toBe(201);
     expect(cpn.body).toMatchObject({ code: "AMIGO20", active: true });
     expect((await call(`/publications/${pub.id}/coupons`, { method: "POST", token: acc.api_key, json: { code: "AMIGO20", percent_off: 10 } })).status).toBe(409);
 
-    // 3. The website sells it: plans page, coupon banner, checkout as a direct charge with no platform fee.
+    // 3. The website sells it: plans page, coupon banner, checkout on the creator's account with no platform fee.
     const up = await site(`/n/${pub.slug}/upgrade?coupon=amigo20`);
     expect(up.status).toBe(200);
     expect(up.text).toContain("Premium");
@@ -152,7 +169,7 @@ describe("paid newsletters (0% fee, Stripe Connect direct charges)", () => {
     expect(go.status).toBe(303);
     expect(go.headers.get("location")).toMatch(/^https:\/\/checkout\.stripe\.com\//);
     const cs = stripe.calls.find((c) => c.path === "/v1/checkout/sessions" && c.method === "POST")!;
-    expect(cs.account).toBe("acct_creator1");
+    expect(cs.auth).toBe(KEY);
     const csb = Object.fromEntries(cs.body);
     expect(csb).toMatchObject({ mode: "subscription", "subscription_data[trial_period_days]": "7", "subscription_data[metadata][nm_pub]": pub.id, locale: "pt-BR" });
     expect(csb["discounts[0][promotion_code]"]).toMatch(/^promo_/);
@@ -195,12 +212,12 @@ describe("paid newsletters (0% fee, Stripe Connect direct charges)", () => {
 
     // The same subscription arriving by webhook later doesn't notify twice; replays are ignored.
     const before = postal.sent.length;
-    const evt = { id: "evt_s1", type: "customer.subscription.updated", account: "acct_creator1", data: { object: stripe.subs.sub_reader1 } };
-    expect((await connectEvent(evt)).status).toBe(200);
-    expect((await connectEvent(evt)).body).toMatchObject({ duplicate: true });
+    const evt = { id: "evt_s1", type: "customer.subscription.updated", data: { object: stripe.subs.sub_reader1 } };
+    expect((await creatorEvent(acc.id, evt)).status).toBe(200);
+    expect((await creatorEvent(acc.id, evt)).body).toMatchObject({ duplicate: true });
     expect(postal.sent.length).toBe(before);
     // Subscriptions NovaMail didn't create (the creator's other business) are left alone.
-    await connectEvent({ id: "evt_other", type: "customer.subscription.created", account: "acct_creator1", data: { object: subObj({ id: "sub_other", metadata: {} }) } });
+    await creatorEvent(acc.id, { id: "evt_other", type: "customer.subscription.created", data: { object: subObj({ id: "sub_other", metadata: {} }) } });
     expect(await testEnv.DB.prepare("SELECT 1 FROM paid_subscriptions WHERE id = 'sub_other'").first()).toBeNull();
 
     // 6. Account page and Stripe customer portal (configured on the creator's account).
@@ -210,7 +227,7 @@ describe("paid newsletters (0% fee, Stripe Connect direct charges)", () => {
     const portal = await site(`/n/${pub.slug}/account/portal`, jar);
     expect(portal.status).toBe(303);
     expect(portal.headers.get("location")).toContain("billing.stripe.com");
-    expect(stripe.calls.find((c) => c.path === "/v1/billing_portal/configurations")!.account).toBe("acct_creator1");
+    expect(stripe.calls.find((c) => c.path === "/v1/billing_portal/configurations")!.auth).toBe(KEY);
     expect((await site(`/n/${pub.slug}/account`)).headers.get("location")).toBe(`/n/${pub.slug}/login?next=/account`);
 
     // 7. Magic-link sign-in on another device.
@@ -232,15 +249,22 @@ describe("paid newsletters (0% fee, Stripe Connect direct charges)", () => {
     const list = await call(`/publications/${pub.id}/paid-subscribers`, { token: acc.api_key });
     expect(list.body.stats).toMatchObject({ trialing: 1, active: 0, mrr_cents: {} });
     stripe.subs.sub_reader1 = { ...stripe.subs.sub_reader1, status: "active" };
-    await connectEvent({ id: "evt_s2", type: "customer.subscription.updated", account: "acct_creator1", data: { object: stripe.subs.sub_reader1 } });
+    await creatorEvent(acc.id, { id: "evt_s2", type: "customer.subscription.updated", data: { object: stripe.subs.sub_reader1 } });
     expect((await call(`/publications/${pub.id}/paid-subscribers`, { token: acc.api_key })).body.stats).toMatchObject({ active: 1, mrr_cents: { brl: 1327 } });
     const { app: a2 } = await import("../src/index");
     const csv = await a2.request(`/publications/${pub.id}/paid-subscribers?format=csv`, { headers: { authorization: `Bearer ${acc.api_key}` } }, testEnv);
     expect(await csv.text()).toContain("reader@example.com,Premium,active,year,159.20,brl,coupon_x");
-    expect((await call("/monetize/connect", { method: "DELETE", token: acc.api_key })).status).toBe(409);
+    expect((await call("/monetize/stripe-key", { method: "DELETE", token: acc.api_key })).status).toBe(409);
+    // Switching to another Stripe account while readers pay on this one is refused (their prices live here).
+    const sw = await call("/monetize/stripe-key", { method: "POST", token: acc.api_key, json: { secret_key: OTHER_KEY } });
+    expect(sw.status).toBe(409);
+    // Replacing the key of the SAME account is fine: new webhook, old one removed, tiers kept.
+    expect((await call("/monetize/stripe-key", { method: "POST", token: acc.api_key, json: { secret_key: KEY } })).status).toBe(200);
+    expect(stripe.calls.some((c) => c.method === "DELETE" && c.path.startsWith("/v1/webhook_endpoints/"))).toBe(true);
+    expect((await site(`/n/${pub.slug}/upgrade`)).status).toBe(200);
 
     // 9. Canceled: tags go, the paywall comes back.
-    await connectEvent({ id: "evt_s3", type: "customer.subscription.deleted", account: "acct_creator1", data: { object: { ...stripe.subs.sub_reader1, status: "canceled", canceled_at: Math.floor(Date.now() / 1000) } } });
+    await creatorEvent(acc.id, { id: "evt_s3", type: "customer.subscription.deleted", data: { object: { ...stripe.subs.sub_reader1, status: "canceled", canceled_at: Math.floor(Date.now() / 1000) } } });
     const tags = await testEnv.DB.prepare("SELECT tags FROM contacts WHERE audience_id = ? AND email = 'reader@example.com'").bind(pub.audience_id).first<{ tags: string }>();
     expect(JSON.parse(tags!.tags)).not.toContain("paid");
     read = await site(`/n/${pub.slug}/p/${post.body.slug}`, jar);
@@ -252,6 +276,31 @@ describe("paid newsletters (0% fee, Stripe Connect direct charges)", () => {
     expect(stripe.calls.some((c) => c.path.startsWith("/v1/prices/price_month") && c.body.get("active") === "false")).toBe(true);
     expect((await call(`/publications/${pub.id}/tiers/${tier.body.id}`, { method: "DELETE", token: acc.api_key })).body.archived).toBe(true);
     expect((await site(`/n/${pub.slug}/upgrade`)).status).toBe(404);
+
+    // 11. Nobody pays any more: disconnecting removes our webhook from the creator's Stripe.
+    const dis = await call("/monetize/stripe-key", { method: "DELETE", token: acc.api_key });
+    expect(dis.body).toMatchObject({ disconnected: true });
+    expect((await call("/monetize", { token: acc.api_key })).body.stripe).toBeNull();
+    // Never a Connect header, never the platform's key.
+    expect(stripe.calls.every((c) => c.connectHeader === null && (c.auth === KEY || c.auth === OTHER_KEY || c.auth?.startsWith("rk_live_wrong")))).toBe(true);
+  }, 60_000);
+
+  it("lets several NovaMail accounts share one Stripe account without mixing their readers", async () => {
+    const a = await account();
+    const b = await account();
+    expect((await call("/monetize/stripe-key", { method: "POST", token: a.api_key, json: { secret_key: KEY } })).status).toBe(201);
+    expect((await call("/monetize/stripe-key", { method: "POST", token: b.api_key, json: { secret_key: KEY } })).status).toBe(201);
+    const pubA = (await call("/publications", { method: "POST", token: a.api_key, json: { name: "Letter A" } })).body;
+    const tierA = (await call(`/publications/${pubA.id}/tiers`, { method: "POST", token: a.api_key, json: { name: "Plus", currency: "usd", monthly_cents: 500 } })).body;
+    const sub = subObj({ id: "sub_shared", status: "active", discount: null, metadata: { nm_pub: pubA.id, nm_tier: tierA.id } });
+    // Stripe sends the same event to both endpoints: each account handles it once, only A keeps the reader.
+    const evt = { id: "evt_shared", type: "customer.subscription.created", data: { object: sub } };
+    expect((await creatorEvent(b.id, evt)).body).toMatchObject({ received: true });
+    expect((await creatorEvent(a.id, evt)).body).toEqual({ received: true });
+    const rows = await testEnv.DB.prepare("SELECT account_id FROM paid_subscriptions WHERE id = 'sub_shared'").all<{ account_id: string }>();
+    expect(rows.results).toEqual([{ account_id: a.id }]);
+    // A's secret doesn't open B's endpoint.
+    expect((await creatorEvent(b.id, { id: "evt_x", type: "account.updated", data: { object: {} } }, a.id)).status).toBe(400);
   }, 60_000);
 
   it("keeps creators apart and never reveals who subscribes", async () => {

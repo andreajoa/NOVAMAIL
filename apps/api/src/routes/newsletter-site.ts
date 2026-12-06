@@ -9,7 +9,7 @@ import { postUrl, siteUrl, type PostRow, type PublicationRow } from "./publicati
 import { parseMilestones, programFor, referralCount } from "../lib/growth";
 import { recommendationsFor } from "./growth-public";
 import { hit } from "./forms";
-import { activeSubFor, applySubscription, liveTiers, money, payoutAccount, portalConfig, READER_COOKIE, readerFromCookie, readerToken, readReaderToken, SESSION_TTL, stripeCall, type PaidSubRow, type TierRow } from "../lib/monetize";
+import { activeSubFor, applySubscription, creatorCall, liveTiers, money, payoutAccount, portalConfig, READER_COOKIE, readerFromCookie, readerToken, readReaderToken, SESSION_TTL, type PaidSubRow, type TierRow } from "../lib/monetize";
 
 type Pub = PublicationRow & { plan: string; account_status: string };
 
@@ -180,7 +180,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
   const ref = /^[a-z0-9]{4,16}$/.test(refParam) && (await env.DB.prepare("SELECT 1 AS x FROM referral_codes WHERE code = ? AND publication_id = ?").bind(refParam, pub.id).first()) ? refParam : null;
   // Paid newsletter: tiers are on sale once the creator's Stripe account can take payments.
   const pa = await payoutAccount(env, pub.account_id);
-  const tiers = pa?.charges_enabled ? await liveTiers(env, pub.id) : [];
+  const tiers = pa?.charges_enabled && pa.webhook_id ? await liveTiers(env, pub.id) : [];
   const paidOn = tiers.length > 0;
   const reader = await readReaderToken(env, readerFromCookie(req), pub.id, "session");
   const m = M[lang];
@@ -322,8 +322,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     const code = (url.searchParams.get("coupon") ?? "").toUpperCase();
     const promo = /^[A-Z0-9_-]{3,30}$/.test(code) ? await env.DB.prepare("SELECT stripe_promo FROM paid_coupons WHERE publication_id = ? AND code = ? AND active = 1 AND (expires_at IS NULL OR expires_at > ?)").bind(pub.id, code, now).first<{ stripe_promo: string }>() : null;
     try {
-      const session = await stripeCall<{ url: string }>(env, "POST", "/v1/checkout/sessions", {
-        account: pa.stripe_account,
+      const session = await creatorCall<{ url: string }>(env, pa, "POST", "/v1/checkout/sessions", {
         body: {
           mode: "subscription",
           "line_items[0][price]": price,
@@ -351,12 +350,12 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     const sid = url.searchParams.get("session_id") ?? "";
     if (!pa || !/^cs_[A-Za-z0-9_]{8,200}$/.test(sid)) return notFound(env, pub, base, lang, pages);
     try {
-      const s = await stripeCall<{ status: string; subscription: string | null; customer_details?: { email?: string }; metadata?: Record<string, string> }>(env, "GET", `/v1/checkout/sessions/${sid}`, { account: pa.stripe_account });
+      const s = await creatorCall<{ status: string; subscription: string | null; customer_details?: { email?: string }; metadata?: Record<string, string> }>(env, pa, "GET", `/v1/checkout/sessions/${sid}`);
       if (s.metadata?.nm_pub !== pub.id) return notFound(env, pub, base, lang, pages);
       if (s.status !== "complete" || !s.subscription) return note(m.processing, m.processingText);
       // Don't wait for the webhook: the reader should get in right now.
-      const sub = await stripeCall(env, "GET", `/v1/subscriptions/${s.subscription}`, { account: pa.stripe_account });
-      const email = await applySubscription(env, pa.stripe_account, sub, s.customer_details?.email ?? null);
+      const sub = await creatorCall(env, pa, "GET", `/v1/subscriptions/${s.subscription}`);
+      const email = await applySubscription(env, pa, sub, s.customer_details?.email ?? null);
       if (!email) return note(m.processing, m.processingText);
       const token = await readerToken(env, { p: pub.id, e: email, k: "session" }, SESSION_TTL);
       return page(m.welcome, `<section class="hero"><h1>🎉 ${esc(m.welcome)}</h1><p>${esc(m.welcomeText)}</p><p><a class="btn" href="${esc(base)}/">${esc(pub.name)}</a></p></section>`, { "set-cookie": readerCookie(base, token, SESSION_TTL) });
@@ -390,7 +389,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
       const customer = subs.results.find((x) => x.stripe_customer)?.stripe_customer;
       if (!pa || !customer) return note(m.account, m.noSub, [`${base}/upgrade`, m.seePlans]);
       try {
-        const portal = await stripeCall<{ url: string }>(env, "POST", "/v1/billing_portal/sessions", { account: pa.stripe_account, body: { customer, return_url: `${root}/account`, configuration: await portalConfig(env, pa), locale: lang === "pt-BR" ? "pt-BR" : lang === "es" ? "es" : "en" } });
+        const portal = await creatorCall<{ url: string }>(env, pa, "POST", "/v1/billing_portal/sessions", { body: { customer, return_url: `${root}/account`, configuration: await portalConfig(env, pa), locale: lang === "pt-BR" ? "pt-BR" : lang === "es" ? "es" : "en" } });
         return new Response(null, { status: 303, headers: { location: portal.url, "cache-control": "no-store" } });
       } catch (e) {
         console.log(JSON.stringify({ level: "warn", portal: String(e).slice(0, 300), pub: pub.id }));

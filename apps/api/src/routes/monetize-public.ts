@@ -1,56 +1,55 @@
-// Public side of paid newsletters: the Stripe Connect webhook, the Stripe OAuth return and the
+// Public side of paid newsletters: the webhook that each creator's own Stripe account calls, and the
 // paid-reader login link (the website itself renders /upgrade, /subscribe, /account… in newsletter-site.ts).
 import { Hono } from "hono";
 import type { AppEnv, Env } from "../env";
-import { activeSubFor, applySubscription, connectWebhookSecret, readerToken, saveAccountState, stripeCall } from "../lib/monetize";
+import { activeSubFor, applySubscription, creatorCall, creatorWebhookSecret, readerToken, saveAccountState, type PayoutAccountRow } from "../lib/monetize";
 import { layout, sendSystemEmail } from "../lib/system-mail";
 import { verifyStripeSignature } from "./billing";
 import { sendOne } from "./emails";
 import { hit, loadForm } from "./forms";
-import { stripeOauthCallback } from "./monetize";
 import { siteUrl, type PublicationRow } from "./publications";
 
-export const stripeConnectHooks = new Hono<AppEnv>();
+/** POST /hooks/stripe-creator/:account — one endpoint per NovaMail account, signed with its own secret. */
+export const stripeCreatorHooks = new Hono<AppEnv>();
 
-stripeConnectHooks.get("/oauth", (c) => stripeOauthCallback(c.env, new URL(c.req.url)));
-
-stripeConnectHooks.post("/", async (c) => {
+stripeCreatorHooks.post("/:acc{acc_[A-Za-z0-9_-]+}", async (c) => {
+  const accountId = c.req.param("acc");
   const raw = await c.req.text();
-  const secret = await connectWebhookSecret(c.env);
-  if (!secret || !(await verifyStripeSignature(raw, c.req.header("stripe-signature") ?? "", secret))) return c.json({ error: "bad signature" }, 400);
-  const evt = JSON.parse(raw) as { id: string; type: string; account?: string; data: { object: any } };
-  // Stripe retries; each event runs once.
-  const fresh = await c.env.DB.prepare("INSERT OR IGNORE INTO stripe_events (id, created_at) VALUES (?, ?)").bind(evt.id, Date.now()).run();
+  const pa = await c.env.DB.prepare("SELECT * FROM payout_accounts WHERE account_id = ? AND secret_key IS NOT NULL").bind(accountId).first<PayoutAccountRow>();
+  const secret = pa ? await creatorWebhookSecret(c.env, pa) : null;
+  if (!pa || !secret || !(await verifyStripeSignature(raw, c.req.header("stripe-signature") ?? "", secret))) return c.json({ error: "bad signature" }, 400);
+  const evt = JSON.parse(raw) as { id: string; type: string; data: { object: any } };
+  // Stripe retries; each event runs once per NovaMail account (several accounts may share one Stripe account).
+  const key = `${accountId}:${evt.id}`;
+  const fresh = await c.env.DB.prepare("INSERT OR IGNORE INTO stripe_events (id, created_at) VALUES (?, ?)").bind(key, Date.now()).run();
   if (!fresh.meta.changes) return c.json({ received: true, duplicate: true });
   try {
-    await handleConnectEvent(c.env, evt);
+    await handleCreatorEvent(c.env, pa, evt);
   } catch (e) {
     // Let Stripe retry later.
-    await c.env.DB.prepare("DELETE FROM stripe_events WHERE id = ?").bind(evt.id).run();
-    console.log(JSON.stringify({ level: "error", stripe_connect: evt.type, error: String(e).slice(0, 300) }));
+    await c.env.DB.prepare("DELETE FROM stripe_events WHERE id = ?").bind(key).run();
+    console.log(JSON.stringify({ level: "error", stripe_creator: evt.type, account: accountId, error: String(e).slice(0, 300) }));
     return c.json({ error: "retry" }, 500);
   }
   return c.json({ received: true });
 });
 
-export async function handleConnectEvent(env: Env, evt: { type: string; account?: string; data: { object: any } }) {
-  const acct = evt.account;
+export async function handleCreatorEvent(env: Env, pa: PayoutAccountRow, evt: { type: string; data: { object: any } }) {
   const o = evt.data.object;
-  if (!acct) return;
   switch (evt.type) {
     case "account.updated":
-      await saveAccountState(env, o);
+      if (o?.id) await saveAccountState(env, pa.account_id, o);
       return;
     case "checkout.session.completed": {
       if (o.mode !== "subscription" || !o.subscription || !o.metadata?.nm_pub) return;
-      const sub = await stripeCall(env, "GET", `/v1/subscriptions/${o.subscription}`, { account: acct });
-      await applySubscription(env, acct, sub, o.customer_details?.email ?? o.customer_email ?? null);
+      const sub = await creatorCall(env, pa, "GET", `/v1/subscriptions/${o.subscription}`);
+      await applySubscription(env, pa, sub, o.customer_details?.email ?? o.customer_email ?? null);
       return;
     }
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
-      await applySubscription(env, acct, o);
+      await applySubscription(env, pa, o);
       return;
   }
 }

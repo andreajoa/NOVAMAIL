@@ -1,15 +1,20 @@
 // Paid newsletters API (beehiiv parity, phase 4): connect Stripe, paid tiers with trials, coupons,
-// paid subscribers and revenue. 0% NovaMail fee: direct charges on the creator's own Stripe account.
+// paid subscribers and revenue. 0% NovaMail fee: the creator connects their own regular Stripe account
+// with a secret or restricted key (no Stripe Connect) and every charge lands there.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
-import { prefixedId } from "../lib/crypto";
+import { prefixedId, seal } from "../lib/crypto";
 import { ApiError, errors, zodMessage } from "../lib/http";
 import {
   ACTIVE,
-  ensureConnectWebhook,
-  liveTiers,
+  createCreatorWebhook,
+  creatorCall,
+  creatorKey,
+  KEY_RE,
+  keyHint,
   payoutAccount,
+  readStripeAccount,
   saveAccountState,
   StripeError,
   stripeCall,
@@ -42,19 +47,22 @@ function accountPublic(pa: PayoutAccountRow | null) {
   if (!pa) return null;
   return {
     stripe_account: pa.stripe_account,
+    name: pa.display_name,
+    key_hint: pa.key_hint,
+    mode: pa.livemode ? "live" : "test",
     country: pa.country,
     default_currency: pa.default_currency,
     charges_enabled: !!pa.charges_enabled,
     payouts_enabled: !!pa.payouts_enabled,
-    details_submitted: !!pa.details_submitted,
     requirements: JSON.parse(pa.requirements || "[]") as string[],
-    ready: !!pa.charges_enabled,
+    webhook: !!pa.webhook_id,
+    ready: !!pa.charges_enabled && !!pa.webhook_id,
   };
 }
 
 async function needAccount(env: Env, accountId: string) {
   const pa = await payoutAccount(env, accountId);
-  if (!pa) throw new ApiError(409, "stripe_not_connected", "Connect your Stripe account first (Monetize → Connect Stripe).");
+  if (!pa) throw new ApiError(409, "stripe_not_connected", "Connect your Stripe account first (Monetize → Connect Stripe: paste your Stripe key).");
   return pa;
 }
 
@@ -84,121 +92,78 @@ monetize.get("/", async (c) => {
     const tiers = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM paid_tiers WHERE publication_id = ? AND status = 'active'").bind(pub.id).first<{ n: number }>();
     sites.push({ id: pub.id, name: pub.name, url: siteUrl(c.env, pub), upgrade_url: `${siteUrl(c.env, pub)}/upgrade`, tiers: tiers?.n ?? 0, ...(await stats(c.env, pub.id)) });
   }
-  return c.json({
-    object: "monetization",
-    available: !!c.env.STRIPE_SECRET_KEY,
-    platform_fee_percent: 0,
-    stripe: accountPublic(pa),
-    oauth_available: !!c.env.STRIPE_CONNECT_CLIENT_ID,
-    sites,
-  });
+  return c.json({ object: "monetization", available: true, platform_fee_percent: 0, stripe: accountPublic(pa), sites });
 });
 
-/** Creates the creator's Stripe account (full Stripe Dashboard; fees and disputes are theirs) and returns the onboarding link. */
-monetize.post("/connect", async (c) => {
+const activeCount = (env: Env, accountId: string) =>
+  env.DB.prepare(`SELECT COUNT(*) AS n FROM paid_subscriptions WHERE account_id = ? AND status IN ('${ACTIVE.join("','")}')`).bind(accountId).first<{ n: number }>().then((r) => r?.n ?? 0);
+
+/** Products, prices and coupons live on a Stripe account: when the account goes away they can't be sold. */
+const retireCatalog = (env: Env, accountId: string) => [
+  env.DB.prepare("UPDATE paid_tiers SET status = 'archived', stripe_product = NULL, stripe_price_month = NULL, stripe_price_year = NULL, updated_at = ? WHERE account_id = ? AND status = 'active'").bind(Date.now(), accountId),
+  env.DB.prepare("UPDATE paid_coupons SET active = 0 WHERE account_id = ?").bind(accountId),
+];
+
+/** Best effort: removes our webhook endpoint from the creator's Stripe account. */
+async function dropWebhook(env: Env, pa: PayoutAccountRow) {
+  if (!pa.webhook_id || !pa.secret_key) return;
+  await stripeCall(await creatorKey(env, pa), "DELETE", `/v1/webhook_endpoints/${pa.webhook_id}`).catch(() => null);
+}
+
+/**
+ * Connects (or replaces) the creator's own Stripe account: checks the key, creates the webhook endpoint on that
+ * account and stores both sealed. Same Stripe account → tiers and coupons keep working; another account → they
+ * are archived (their prices live on the old account), which is refused while readers still pay there.
+ */
+monetize.post("/stripe-key", async (c) => {
   const p = c.get("principal");
-  const d = await body(c.req.raw, z.object({ country: z.string().length(2).toUpperCase().optional() }).default({}));
-  const app = (c.env.APP_URL ?? c.env.PUBLIC_URL).replace(/\/$/, "");
-  let pa = await payoutAccount(c.env, p.accountId);
-  if (!pa) {
-    const acc = await c.env.DB.prepare("SELECT name, email FROM accounts WHERE id = ?").bind(p.accountId).first<{ name: string; email: string }>();
-    const a = await viaStripe(
-      stripeCall<{ id: string; country?: string; default_currency?: string }>(c.env, "POST", "/v1/accounts", {
-        idempotency: `nm-acct-${p.accountId}`,
-        body: {
-          "controller[stripe_dashboard][type]": "full",
-          "controller[fees][payer]": "account",
-          "controller[losses][payments]": "stripe",
-          "controller[requirement_collection]": "stripe",
-          country: d.country,
-          email: acc?.email,
-          "business_profile[name]": acc?.name,
-          "metadata[nm_account]": p.accountId,
-        },
-      }),
-    );
-    const now = Date.now();
-    await c.env.DB.prepare("INSERT INTO payout_accounts (account_id, stripe_account, country, default_currency, created_at, updated_at) VALUES (?,?,?,?,?,?)").bind(p.accountId, a.id, a.country ?? d.country ?? null, a.default_currency ?? null, now, now).run();
-    pa = (await payoutAccount(c.env, p.accountId))!;
+  if (p.permission !== "full") throw errors.forbidden("Only a full-access key or the dashboard can connect Stripe.");
+  const d = await body(c.req.raw, z.object({ secret_key: z.string().trim() }));
+  if (/^pk_/.test(d.secret_key)) throw errors.validation("That is the publishable key (pk_…). Paste the secret key (sk_…) or a restricted key (rk_…).");
+  if (!KEY_RE.test(d.secret_key)) throw errors.validation("Paste a Stripe secret key (sk_live_…) or restricted key (rk_live_…).");
+  const key = d.secret_key;
+  const acct = await viaStripe(readStripeAccount(key));
+  // The key must be able to sell: list prices is the cheapest call every needed permission set allows.
+  await viaStripe(stripeCall(key, "GET", "/v1/prices", { body: { limit: 1 } }));
+  const prev = await c.env.DB.prepare("SELECT * FROM payout_accounts WHERE account_id = ?").bind(p.accountId).first<PayoutAccountRow>();
+  const sameAccount = !!prev?.stripe_account && !!acct && prev.stripe_account === acct.id;
+  if (prev?.secret_key && !sameAccount) {
+    const n = await activeCount(c.env, p.accountId);
+    if (n) throw errors.conflict(`You have ${n} paying subscriber${n === 1 ? "" : "s"} on the Stripe account connected now. Keep it, or cancel their subscriptions in Stripe before switching to another account.`);
   }
-  await viaStripe(ensureConnectWebhook(c.env));
-  const link = await viaStripe(
-    stripeCall<{ url: string; expires_at: number }>(c.env, "POST", "/v1/account_links", {
-      body: { account: pa.stripe_account, type: "account_onboarding", refresh_url: `${app}/monetize?stripe=refresh`, return_url: `${app}/monetize?stripe=done` },
-    }),
-  );
-  return c.json({ object: "account_link", url: link.url, expires_at: new Date(link.expires_at * 1000).toISOString() });
-});
-
-/** Creators who already run a Stripe account can connect it as is (Stripe OAuth), when the platform has a Connect client id. */
-monetize.post("/connect/oauth", async (c) => {
-  const p = c.get("principal");
-  if (!c.env.STRIPE_CONNECT_CLIENT_ID) throw new ApiError(404, "not_available", "Connecting an existing Stripe account isn't available yet. Use Connect Stripe.");
-  if (await payoutAccount(c.env, p.accountId)) throw errors.conflict("A Stripe account is already connected.");
-  const state = await oauthState(c.env, p.accountId);
-  const u = new URL("https://connect.stripe.com/oauth/authorize");
-  u.search = new URLSearchParams({ response_type: "code", client_id: c.env.STRIPE_CONNECT_CLIENT_ID, scope: "read_write", state, redirect_uri: `${c.env.PUBLIC_URL.replace(/\/$/, "")}/hooks/stripe-connect/oauth` }).toString();
-  return c.json({ object: "oauth_link", url: u.toString() });
+  const hook = await viaStripe(createCreatorWebhook(c.env, key, p.accountId));
+  if (prev) await dropWebhook(c.env, prev);
+  const now = Date.now();
+  const live = key.includes("_live_") ? 1 : 0;
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO payout_accounts (account_id, stripe_account, secret_key, key_hint, livemode, webhook_id, webhook_secret, charges_enabled, payouts_enabled, details_submitted, portal_config, created_at, updated_at)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,1,1,1,NULL,?8,?8)
+       ON CONFLICT(account_id) DO UPDATE SET stripe_account = ?2, secret_key = ?3, key_hint = ?4, livemode = ?5, webhook_id = ?6, webhook_secret = ?7, charges_enabled = 1, payouts_enabled = 1, details_submitted = 1, requirements = '[]', portal_config = ${sameAccount ? "portal_config" : "NULL"}, updated_at = ?8`,
+    ).bind(p.accountId, acct?.id ?? null, await seal(key, c.env.ENCRYPTION_KEY), keyHint(key), live, hook.id, await seal(hook.secret, c.env.ENCRYPTION_KEY), now),
+    ...(prev?.secret_key && !sameAccount ? retireCatalog(c.env, p.accountId) : []),
+  ]);
+  if (acct) await saveAccountState(c.env, p.accountId, acct);
+  await c.env.DB.prepare("INSERT INTO audit_log (account_id, actor, action, detail, created_at) VALUES (?, ?, 'stripe_connected', ?, ?)").bind(p.accountId, p.userId ?? "api", `${acct?.id ?? "stripe"} ${keyHint(key)}`, now).run().catch(() => undefined);
+  return c.json({ object: "stripe_account", ...accountPublic(await payoutAccount(c.env, p.accountId)) }, prev?.secret_key ? 200 : 201);
 });
 
 monetize.post("/sync", async (c) => {
   const p = c.get("principal");
-  await needAccount(c.env, p.accountId);
-  return c.json({ object: "stripe_account", ...accountPublic(await viaStripe(syncAccount(c.env, p.accountId))) });
+  const pa = await needAccount(c.env, p.accountId);
+  return c.json({ object: "stripe_account", ...accountPublic(await viaStripe(syncAccount(c.env, pa))) });
 });
 
-monetize.delete("/connect", async (c) => {
+monetize.delete("/stripe-key", async (c) => {
   const p = c.get("principal");
+  if (p.permission !== "full") throw errors.forbidden("Only a full-access key or the dashboard can disconnect Stripe.");
   const pa = await needAccount(c.env, p.accountId);
-  const live = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM paid_subscriptions WHERE account_id = ? AND status IN ('${ACTIVE.join("','")}')`).bind(p.accountId).first<{ n: number }>();
-  if (live?.n) throw errors.conflict(`You have ${live.n} paying subscriber${live.n === 1 ? "" : "s"}. Cancel their subscriptions in Stripe before disconnecting.`);
-  await c.env.DB.batch([
-    c.env.DB.prepare("DELETE FROM payout_accounts WHERE account_id = ?").bind(p.accountId),
-    c.env.DB.prepare("UPDATE paid_tiers SET status = 'archived', stripe_product = NULL, stripe_price_month = NULL, stripe_price_year = NULL, updated_at = ? WHERE account_id = ?").bind(Date.now(), p.accountId),
-    c.env.DB.prepare("UPDATE paid_coupons SET active = 0 WHERE account_id = ?").bind(p.accountId),
-  ]);
+  const n = await activeCount(c.env, p.accountId);
+  if (n) throw errors.conflict(`You have ${n} paying subscriber${n === 1 ? "" : "s"}. Cancel their subscriptions in Stripe before disconnecting.`);
+  await dropWebhook(c.env, pa);
+  await c.env.DB.batch([c.env.DB.prepare("DELETE FROM payout_accounts WHERE account_id = ?").bind(p.accountId), ...retireCatalog(c.env, p.accountId)]);
   return c.json({ object: "stripe_account", stripe_account: pa.stripe_account, disconnected: true });
 });
-
-// OAuth "state" ties the callback to the NovaMail account that started it (signed, 30 minutes).
-const enc = new TextEncoder();
-async function hmac(env: Env, msg: string) {
-  const key = await crypto.subtle.importKey("raw", enc.encode(`${env.ENCRYPTION_KEY}:stripe-oauth`), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(msg)))].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
-}
-async function oauthState(env: Env, accountId: string) {
-  const exp = Date.now() + 30 * 60_000;
-  return `${accountId}.${exp}.${await hmac(env, `${accountId}.${exp}`)}`;
-}
-export async function readOauthState(env: Env, state: string) {
-  const [acc, exp, s] = state.split(".");
-  if (!acc || !exp || !s || Number(exp) < Date.now() || (await hmac(env, `${acc}.${exp}`)) !== s) return null;
-  return acc;
-}
-
-/** GET /hooks/stripe-connect/oauth: Stripe sends the creator back here after they approve the connection. */
-export async function stripeOauthCallback(env: Env, url: URL) {
-  const app = (env.APP_URL ?? env.PUBLIC_URL).replace(/\/$/, "");
-  const accountId = await readOauthState(env, url.searchParams.get("state") ?? "");
-  const code = url.searchParams.get("code");
-  if (!accountId || !code) return Response.redirect(`${app}/monetize?stripe=error`, 302);
-  try {
-    const res = await fetch("https://connect.stripe.com/oauth/token", {
-      method: "POST",
-      headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "content-type": "application/x-www-form-urlencoded" },
-      body: `grant_type=authorization_code&code=${encodeURIComponent(code)}`,
-    });
-    const j = (await res.json()) as { stripe_user_id?: string };
-    if (!res.ok || !j.stripe_user_id) return Response.redirect(`${app}/monetize?stripe=error`, 302);
-    const now = Date.now();
-    await env.DB.prepare("INSERT OR IGNORE INTO payout_accounts (account_id, stripe_account, created_at, updated_at) VALUES (?,?,?,?)").bind(accountId, j.stripe_user_id, now, now).run();
-    await ensureConnectWebhook(env);
-    await syncAccount(env, accountId);
-    return Response.redirect(`${app}/monetize?stripe=done`, 302);
-  } catch {
-    return Response.redirect(`${app}/monetize?stripe=error`, 302);
-  }
-}
 
 // ---------------------------------------------------------------- per website: tiers, coupons, subscribers
 
@@ -243,9 +208,9 @@ async function ownTier(env: Env, pubId: string, id: string) {
   return t;
 }
 
-const newPrice = (env: Env, acct: string, product: string, currency: string, cents: number, interval: "month" | "year", tierId: string) =>
-  stripeCall<{ id: string }>(env, "POST", "/v1/prices", { account: acct, body: { product, currency, unit_amount: cents, "recurring[interval]": interval, "metadata[nm_tier]": tierId } }).then((p) => p.id);
-const archivePrice = (env: Env, acct: string, id: string | null) => (id ? stripeCall(env, "POST", `/v1/prices/${id}`, { account: acct, body: { active: "false" } }).catch(() => null) : null);
+const newPrice = (env: Env, pa: PayoutAccountRow, product: string, currency: string, cents: number, interval: "month" | "year", tierId: string) =>
+  creatorCall<{ id: string }>(env, pa, "POST", "/v1/prices", { body: { product, currency, unit_amount: cents, "recurring[interval]": interval, "metadata[nm_tier]": tierId } }).then((p) => p.id);
+const archivePrice = (env: Env, pa: PayoutAccountRow, id: string | null) => (id ? creatorCall(env, pa, "POST", `/v1/prices/${id}`, { body: { active: "false" } }).catch(() => null) : null);
 
 monetizePublications.get("/:id/tiers", async (c) => {
   const pub = await ownPub(c.env, c.req.param("id"), c.get("principal").accountId);
@@ -262,9 +227,9 @@ monetizePublications.post("/:id/tiers", async (c) => {
   const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM paid_tiers WHERE publication_id = ? AND status = 'active'").bind(pub.id).first<{ n: number }>();
   if ((n?.n ?? 0) >= 5) throw errors.validation("A website can have up to 5 paid tiers.");
   const id = prefixedId("tier");
-  const product = await viaStripe(stripeCall<{ id: string }>(c.env, "POST", "/v1/products", { account: pa.stripe_account, idempotency: `nm-product-${id}`, body: { name: `${pub.name} — ${d.name}`.slice(0, 250), description: d.description || undefined, "metadata[nm_pub]": pub.id, "metadata[nm_tier]": id } }));
-  const month = d.monthly_cents ? await viaStripe(newPrice(c.env, pa.stripe_account, product.id, d.currency, d.monthly_cents, "month", id)) : null;
-  const year = d.yearly_cents ? await viaStripe(newPrice(c.env, pa.stripe_account, product.id, d.currency, d.yearly_cents, "year", id)) : null;
+  const product = await viaStripe(creatorCall<{ id: string }>(c.env, pa, "POST", "/v1/products", { idempotency: `nm-product-${id}`, body: { name: `${pub.name} — ${d.name}`.slice(0, 250), description: d.description || undefined, "metadata[nm_pub]": pub.id, "metadata[nm_tier]": id } }));
+  const month = d.monthly_cents ? await viaStripe(newPrice(c.env, pa, product.id, d.currency, d.monthly_cents, "month", id)) : null;
+  const year = d.yearly_cents ? await viaStripe(newPrice(c.env, pa, product.id, d.currency, d.yearly_cents, "year", id)) : null;
   const now = Date.now();
   await c.env.DB.prepare(
     "INSERT INTO paid_tiers (id, account_id, publication_id, name, description, benefits, currency, monthly_cents, yearly_cents, trial_days, stripe_product, stripe_price_month, stripe_price_year, position, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -289,17 +254,17 @@ monetizePublications.patch("/:id/tiers/:tier", async (c) => {
   let priceMonth = t.stripe_price_month;
   let priceYear = t.stripe_price_year;
   if (monthly !== t.monthly_cents) {
-    await archivePrice(c.env, pa.stripe_account, priceMonth);
-    priceMonth = monthly ? await viaStripe(newPrice(c.env, pa.stripe_account, t.stripe_product!, t.currency, monthly, "month", t.id)) : null;
+    await archivePrice(c.env, pa, priceMonth);
+    priceMonth = monthly ? await viaStripe(newPrice(c.env, pa, t.stripe_product!, t.currency, monthly, "month", t.id)) : null;
   }
   if (yearly !== t.yearly_cents) {
-    await archivePrice(c.env, pa.stripe_account, priceYear);
-    priceYear = yearly ? await viaStripe(newPrice(c.env, pa.stripe_account, t.stripe_product!, t.currency, yearly, "year", t.id)) : null;
+    await archivePrice(c.env, pa, priceYear);
+    priceYear = yearly ? await viaStripe(newPrice(c.env, pa, t.stripe_product!, t.currency, yearly, "year", t.id)) : null;
   }
   const name = d.name ?? t.name;
   const description = d.description !== undefined ? d.description : t.description;
   if (t.stripe_product && (name !== t.name || description !== t.description)) {
-    await viaStripe(stripeCall(c.env, "POST", `/v1/products/${t.stripe_product}`, { account: pa.stripe_account, body: { name: `${pub.name} — ${name}`.slice(0, 250), description: description || "" } }));
+    await viaStripe(creatorCall(c.env, pa, "POST", `/v1/products/${t.stripe_product}`, { body: { name: `${pub.name} — ${name}`.slice(0, 250), description: description || "" } }));
   }
   await c.env.DB.prepare("UPDATE paid_tiers SET name = ?, description = ?, benefits = ?, monthly_cents = ?, yearly_cents = ?, trial_days = ?, position = ?, stripe_price_month = ?, stripe_price_year = ?, updated_at = ? WHERE id = ?")
     .bind(name, description, JSON.stringify(d.benefits ?? JSON.parse(t.benefits)), monthly, yearly, d.trial_days ?? t.trial_days, d.position ?? t.position, priceMonth, priceYear, Date.now(), t.id)
@@ -314,9 +279,9 @@ monetizePublications.delete("/:id/tiers/:tier", async (c) => {
   const t = await ownTier(c.env, pub.id, c.req.param("tier"));
   const pa = await payoutAccount(c.env, p.accountId);
   if (pa && t.stripe_product) {
-    await archivePrice(c.env, pa.stripe_account, t.stripe_price_month);
-    await archivePrice(c.env, pa.stripe_account, t.stripe_price_year);
-    await stripeCall(c.env, "POST", `/v1/products/${t.stripe_product}`, { account: pa.stripe_account, body: { active: "false" } }).catch(() => null);
+    await archivePrice(c.env, pa, t.stripe_price_month);
+    await archivePrice(c.env, pa, t.stripe_price_year);
+    await creatorCall(c.env, pa, "POST", `/v1/products/${t.stripe_product}`, { body: { active: "false" } }).catch(() => null);
   }
   await c.env.DB.prepare("UPDATE paid_tiers SET status = 'archived', updated_at = ? WHERE id = ?").bind(Date.now(), t.id).run();
   return c.json({ object: "paid_tier", id: t.id, archived: true });
@@ -374,15 +339,13 @@ monetizePublications.post("/:id/coupons", async (c) => {
   if (exp !== null && exp <= Date.now()) throw errors.validation("The expiry date must be in the future.");
   const id = prefixedId("cpn");
   const coupon = await viaStripe(
-    stripeCall<{ id: string }>(c.env, "POST", "/v1/coupons", {
-      account: pa.stripe_account,
+    creatorCall<{ id: string }>(c.env, pa, "POST", "/v1/coupons", {
       idempotency: `nm-coupon-${id}`,
       body: { percent_off: d.percent_off, amount_off: d.amount_off_cents, currency: d.amount_off_cents ? d.currency : undefined, duration: d.duration, duration_in_months: d.duration === "repeating" ? d.duration_months : undefined, name: d.code, "metadata[nm_pub]": pub.id },
     }),
   );
   const promo = await viaStripe(
-    stripeCall<{ id: string }>(c.env, "POST", "/v1/promotion_codes", {
-      account: pa.stripe_account,
+    creatorCall<{ id: string }>(c.env, pa, "POST", "/v1/promotion_codes", {
       idempotency: `nm-promo-${id}`,
       body: { coupon: coupon.id, code: d.code, max_redemptions: d.max_redemptions, expires_at: exp ? Math.floor(exp / 1000) : undefined, "metadata[nm_pub]": pub.id },
     }),
@@ -399,7 +362,7 @@ monetizePublications.delete("/:id/coupons/:coupon", async (c) => {
   const r = await c.env.DB.prepare("SELECT * FROM paid_coupons WHERE id = ? AND publication_id = ?").bind(c.req.param("coupon"), pub.id).first<CouponRow>();
   if (!r) throw errors.notFound("Coupon");
   const pa = await payoutAccount(c.env, p.accountId);
-  if (pa && r.stripe_promo) await stripeCall(c.env, "POST", `/v1/promotion_codes/${r.stripe_promo}`, { account: pa.stripe_account, body: { active: "false" } }).catch(() => null);
+  if (pa && r.stripe_promo) await creatorCall(c.env, pa, "POST", `/v1/promotion_codes/${r.stripe_promo}`, { body: { active: "false" } }).catch(() => null);
   await c.env.DB.prepare("UPDATE paid_coupons SET active = 0 WHERE id = ?").bind(r.id).run();
   return c.json({ object: "coupon", id: r.id, active: false });
 });
