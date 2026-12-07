@@ -583,6 +583,12 @@ describe("templates, media and funnels", () => {
       expect(html).toContain("<!doctype html>");
       expect(html).not.toMatch(/<script/i);
     }
+    const bold = TEMPLATES.find((t) => t.id === "bold-promo")!;
+    const bh = renderDesign(bold.design);
+    expect(bh).toContain("{{unsubscribe_url}}");
+    expect(bh).toContain("Final Hours");
+    expect(bh).not.toMatch(/position:\s*absolute/);
+    expect(bold.design.blocks.length).toBeGreaterThan(10);
     const dirty = `<p onclick="x()">hi</p><script>alert(1)</script><a href="javascript:alert(1)">x</a><iframe src="https://evil"></iframe><img src=x onerror=alert(1)>`;
     const clean = sanitizeHtml(dirty);
     expect(clean).not.toMatch(/script|onclick|onerror|javascript:|iframe/i);

@@ -23,6 +23,7 @@ describe("marketing site: menu pages, legal, support chat", () => {
       const r = await get(p);
       expect(r.status, p).toBe(200);
       expect(r.text, p).toContain('class="mm"'); // mega menu on every page
+      expect(r.text, p).toContain('<a class="ribbon" href="/login">'); // yellow top ribbon on every page
       expect(r.text.match(/<a class="hm[ "]/g)?.length, `two hook strips on ${p}`).toBe(2);
       expect(r.text, p).toContain('<script src="/chat.js" defer>');
       expect(r.csp, p).toContain("script-src 'self'");
