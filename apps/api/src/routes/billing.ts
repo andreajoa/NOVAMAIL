@@ -9,6 +9,7 @@ import { ApiError, errors, zodMessage } from "../lib/http";
 import { EXTRA_PACK, PAID_PLANS, planOf, yearlyPrice, type PaidPlan, type PlanId } from "../lib/plans";
 import { postalAdmin } from "../lib/postal";
 import { onPlanChange } from "../lib/lifecycle";
+import { serverEvent } from "../owner/track";
 import { applyDedicated, DEDICATED_IP, syncSending } from "../lib/ip-pools";
 
 const STRIPE = "https://api.stripe.com/v1";
@@ -136,6 +137,10 @@ billing.post("/checkout", async (c) => {
       ? { ui_mode: "embedded", return_url: `${app}/plan?session_id={CHECKOUT_SESSION_ID}` }
       : { success_url: `${app}/plan?session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${app}/plan` }),
   });
+  // Owner dashboard: every opened checkout is recorded; unpaid ones show up as abandoned (recovery e-mail).
+  await c.env.DB.prepare("INSERT OR IGNORE INTO checkouts (session_id, account_id, email, plan, interval, created_at) VALUES (?,?,?,?,?,?)")
+    .bind(s.id, p.accountId, a?.email ?? null, plan, interval, Date.now()).run().catch(() => undefined);
+  await serverEvent(c.env, c.req.raw, "checkout", a?.email ?? null, { path: `/plan#${plan}-${interval}` });
   return c.json(embedded ? { client_secret: s.client_secret, session_id: s.id } : { url: s.url });
 });
 
@@ -144,6 +149,7 @@ billing.get("/session/:id", async (c) => {
   const s = await stripe<{ status: string; client_reference_id?: string; subscription?: string; customer?: string }>(c.env, `/checkout/sessions/${encodeURIComponent(c.req.param("id"))}`);
   if (s.client_reference_id !== c.get("principal").accountId) throw errors.notFound("Session");
   if (s.status === "complete" && s.subscription) {
+    await markPaid(c.env, c.req.param("id"));
     const sub = await stripe(c.env, `/subscriptions/${s.subscription}`);
     const r = readSubscription(c.env, sub);
     if (r.plan) await applyPlan(c.env, c.get("principal").accountId, r.plan, { customer: s.customer, subscription: s.subscription, packs: r.packs, interval: r.interval });
@@ -192,6 +198,15 @@ export async function verifyStripeSignature(body: string, header: string, secret
   return header.split(",").some((kv) => kv.startsWith("v1=") && safeEqual(kv.slice(3), hex));
 }
 
+/** Marks a recorded checkout as paid (idempotent) and logs the "paid" funnel event once. */
+async function markPaid(env: Env, sessionId: string, email: string | null = null) {
+  const r = await env.DB.prepare("UPDATE checkouts SET status = 'paid', paid_at = ? WHERE session_id = ? AND status <> 'paid'").bind(Date.now(), sessionId).run().catch(() => null);
+  if (r?.meta?.changes) {
+    const row = await env.DB.prepare("SELECT email FROM checkouts WHERE session_id = ?").bind(sessionId).first<{ email: string | null }>();
+    await serverEvent(env, null, "paid", row?.email ?? email);
+  }
+}
+
 export const stripeHooks = new Hono<AppEnv>();
 
 stripeHooks.post("/", async (c) => {
@@ -205,6 +220,7 @@ stripeHooks.post("/", async (c) => {
     case "checkout.session.completed": {
       const accountId = o.client_reference_id ?? o.metadata?.account_id;
       if (!accountId || !o.subscription) break;
+      await markPaid(c.env, o.id, o.customer_details?.email ?? o.customer_email ?? null);
       const sub = await stripe(c.env, `/subscriptions/${o.subscription}`);
       const r = readSubscription(c.env, sub);
       if (r.plan) await applyPlan(c.env, accountId, r.plan, { customer: o.customer, subscription: o.subscription, packs: r.packs, interval: r.interval, dedicated: r.dedicated });

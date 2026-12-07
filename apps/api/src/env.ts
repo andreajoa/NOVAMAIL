@@ -55,6 +55,8 @@ export interface Env {
   /** Workers AI (free daily allocation on the free plan). */
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<any> };
   OWNER_TOKEN: string; // platform-owner token for /admin routes
+  /** PBKDF2 hash of the owner password for /dashboard ("pbkdf2$<iterations>$<salt b64>$<hash b64>"). */
+  DASHBOARD_PASSWORD_HASH?: string;
   STRIPE_SECRET_KEY?: string;
   /** Connect client id (ca_…): lets creators connect a Stripe account they already have (OAuth). Optional. */
   STRIPE_WEBHOOK_SECRET?: string;

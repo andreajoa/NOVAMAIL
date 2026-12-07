@@ -1,3 +1,4 @@
+import { ownerRoutes } from "./owner/panel";
 import { support } from "./routes/support";
 import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
@@ -247,6 +248,11 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
     }
   }
   if (appHost && (url.hostname === appHost || legacy)) {
+    // Owner dashboard (/dashboard, password) + first-party analytics (/t.js, /e).
+    if (!legacy) {
+      const owner = await ownerRoutes(req, withDb(env));
+      if (owner) return owner;
+    }
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       url.pathname = url.pathname.slice(4) || "/";
       return app.fetch(new Request(url, req), withDb(env), ctx);
