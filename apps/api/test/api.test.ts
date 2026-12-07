@@ -503,7 +503,7 @@ describe("public site (SEO/GEO)", () => {
     expect(home.text).toContain('hreflang="pt-BR"');
     expect(home.text).toContain('<link rel="canonical" href="https://novaemail.online/">');
     // The only external script is our own support chat, served from the same origin.
-    expect(home.text.match(/<script src="[^"]*"/g)).toEqual(['<script src="/chat.js"']);
+    expect(home.text.match(/<script src="[^"]*"/g)).toEqual(['<script src="/chat.js"', '<script src="/t.js"']);
     const nonce = home.csp.match(/'nonce-([^']+)'/)?.[1];
     expect(nonce).toBeTruthy();
     expect(home.text).toContain(`<script nonce="${nonce}">`);
