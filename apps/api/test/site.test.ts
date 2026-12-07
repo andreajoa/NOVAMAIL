@@ -91,3 +91,25 @@ describe("marketing site: menu pages, legal, support chat", () => {
     }
   });
 });
+
+describe("support chat never names other companies", () => {
+  it("removes competitor names from what the model reads and writes", async () => {
+    const { scrubRivals, searchSite } = await import("../src/lib/support-chat");
+    expect(scrubRivals("É melhor que o beehiiv? Saí do Mailchimp.", true)).toBe("É melhor que outra plataforma? Saí de outra plataforma.");
+    expect(scrubRivals("Is it cheaper than the Klaviyo plan or ConvertKit?", false)).toBe("Is it cheaper than another platform plan or another platform?");
+    for (const q of ["activecampaign alternative cheaper", "mailchimp alternative", "beehiiv vs novamail"]) {
+      for (const d of searchSite(q, false)) expect(d.url, q).not.toMatch(/alternative|beehiiv|mailchimp|activecampaign/i);
+    }
+    const seen: any[] = [];
+    const prevAI = (testEnv as any).AI;
+    (testEnv as any).AI = { run: async (_m: string, input: any) => (seen.push(input), { response: "Diferente do beehiiv, o NovaMail cobra 0%. Saiba mais: https://novaemail.online/pt/precos" }) };
+    try {
+      const r = await call("/support/chat", { method: "POST", json: { lang: "pt", messages: [{ role: "user", content: "É melhor que o beehiiv?" }] } });
+      expect(r.body.reply).not.toMatch(/beehiiv/i);
+      expect(JSON.stringify(seen[0].messages)).not.toMatch(/beehiiv/i);
+      expect(seen[0].messages[0].content).toContain('"Saiba mais: <URL>"');
+    } finally {
+      (testEnv as any).AI = prevAI;
+    }
+  });
+});
