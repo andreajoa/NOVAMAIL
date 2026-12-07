@@ -112,6 +112,7 @@ billing.post("/checkout", async (c) => {
   const ded = plan === "scale" && dedicatedOn(c.env) ? dedicatedPriceFor(c.env, interval) : undefined;
   const s = await stripe<{ url?: string; client_secret?: string; id: string }>(c.env, "/checkout/sessions", {
     mode: "subscription",
+    "branding_settings[display_name]": "NovaMail",
     "line_items[0][price]": price,
     "line_items[0][quantity]": 1,
     // Value-adding upsell inside Checkout: extra sending capacity, quantity adjustable by the buyer.
