@@ -5,7 +5,7 @@
 import { esc as escRaw } from "./layout";
 
 const esc = (s: string | undefined) => escRaw(s ?? "");
-import { PLAN_CSS, planTable, SHOWCASE_CSS, showcase } from "./showcase";
+import { INTEG_CSS, PLAN_CSS, SHOWCASE_CSS, integrations, planTable, showcase } from "./showcase";
 
 type L = "en" | "pt";
 
@@ -285,6 +285,7 @@ ${t.groups.map((g, i) => `<div class="nh-panel" role="tabpanel" id="nh-p${i}" ar
 <p class="nh-src">${t.priceNote}</p></section>
 
 ${showcase(l)}
+${integrations(l)}
 ${planTable(l)}
 <section class="nh"><div class="nh-biz"><p><b>${esc(t.business[0])}</b> ${esc(t.business[1])}</p><a href="${t.business[2]}">${esc(t.business[3])}</a></div></section>`;
 
@@ -312,7 +313,7 @@ if(st&&!rm&&window.matchMedia&&matchMedia("(pointer:fine)").matches){st.addEvent
 var rv=d.getElementById("nh-rev"),v=1284;if(rv&&!rm)setInterval(function(){v+=8;rv.textContent="$"+n(v);},2000);
 })();`;
 
-  return { heroHtml, body, finale, inlineScript, extraCss: HOME2_CSS + SHOWCASE_CSS + PLAN_CSS, lightHeader: true };
+  return { heroHtml, body, finale, inlineScript, extraCss: HOME2_CSS + SHOWCASE_CSS + INTEG_CSS + PLAN_CSS, lightHeader: true };
 }
 
 export const HOME2_FAQ: Record<L, [string, string][]> = {

@@ -197,3 +197,50 @@ export const PLAN_CSS = `
 .pt-y{font-size:17px;color:#fff}.pt-n{color:#5b5f7a}
 .pt-note{color:#a3a6bf;font-size:13.5px;margin:14px 0 0}
 `;
+
+// ---------- integrations: two rows of app tiles, top row drifts left, bottom row drifts right ----------
+// Only integrations that exist in the code (routes/commerce, integrations, messaging, domains, podcast feeds).
+type Tile = [name: string, mark: string, bg: string, fg?: string];
+const ROW1: Tile[] = [
+  ["Shopify", "S", "#95BF47"], ["WooCommerce", "Woo", "#7F54B3"], ["Hotmart", "H", "#F04E23"], ["Kiwify", "K", "#1FB46B"],
+  ["Stripe", "S", "#635BFF"], ["Zapier", "Z", "#FF4F00"], ["Make", "M", "#6D00CC"], ["n8n", "n8n", "#EA4B71"],
+  ["WhatsApp", "W", "#25D366"], ["Twilio SMS", "T", "#F22F46"], ["RSS", "RSS", "#F26522"], ["CSV import", "CSV", "#1D6F42"],
+];
+const ROW2: Tile[] = [
+  ["Cloudflare", "CF", "#F38020"], ["GoDaddy", "GD", "#1BDBDB", "#0E1116"], ["Hostinger", "H", "#673DE6"], ["DigitalOcean", "DO", "#0080FF"],
+  ["Porkbun", "P", "#EF7878"], ["Registro.br", ".br", "#0B8A3A"], ["Apple Podcasts", "", "#9933CC"], ["Spotify", "♫", "#1DB954"],
+  ["YouTube Music", "▶", "#FF0000"], ["Amazon Music", "a", "#25D1DA", "#0E1116"], ["Claude (MCP)", "✳", "#D97757"], ["Webhooks & API", "{ }", "#7D93FF", "#0E1116"],
+];
+const INTEG = {
+  en: { h: "Powerful integrations.", p: "Your store, payments, automations, domain and podcast apps connect in a few clicks.", cta: "Get started →" },
+  pt: { h: "Integrações poderosas.", p: "Sua loja, pagamentos, automações, domínio e apps de podcast se conectam em poucos cliques.", cta: "Começar agora →" },
+};
+
+export function integrations(l: L) {
+  const t = INTEG[l];
+  const tiles = (row: Tile[], hidden: boolean) =>
+    `<div class="ig-set"${hidden ? ' aria-hidden="true"' : ""}>${row
+      .map(([n, m, bg, fg]) => `<span class="ig-t" title="${e(n)}"><i style="background:${bg};color:${fg ?? "#fff"}">${e(m || n[0]!)}</i><b>${e(n)}</b></span>`)
+      .join("")}</div>`;
+  const row = (r: Tile[], cls: string) => `<div class="ig-row ${cls}"><div class="ig-track">${tiles(r, false)}${tiles(r, true)}</div></div>`;
+  return `<section class="ig" aria-label="${e(t.h)}"><div class="ig-head"><div><h2>${e(t.h)}</h2><p>${e(t.p)}</p></div><a class="ig-cta" href="/login">${e(t.cta)}</a></div>
+<p class="ig-sr">${e([...ROW1, ...ROW2].map(([n]) => n).join(", "))}.</p>
+${row(ROW1, "l")}${row(ROW2, "r")}</section>`;
+}
+
+export const INTEG_CSS = `
+.ig{margin:72px 0 8px}
+.ig-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 32px;margin-bottom:34px}
+.ig-head h2{font-size:clamp(34px,5vw,58px);line-height:.98;letter-spacing:-.035em;font-weight:900;text-transform:uppercase;margin:0;max-width:12ch}
+.ig-head p{color:var(--mut);font-size:18px;max-width:46ch;margin:14px 0 0}
+.ig-cta{display:inline-flex;align-items:center;height:48px;padding:0 22px;border-radius:10px;background:var(--acc);color:var(--bg);font-weight:700;text-decoration:none;white-space:nowrap}
+.ig-cta:hover{opacity:.9}
+.ig-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ig-row{width:100vw;margin:0 calc(50% - 50vw);overflow:hidden;padding:7px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.ig-track{display:flex;width:max-content}
+.ig-set{display:flex;gap:14px;padding-right:14px;flex:none}
+.ig-t{display:grid;justify-items:center;gap:8px;width:92px}
+.ig-t i{display:grid;place-items:center;width:64px;height:64px;border-radius:16px;font:800 20px/1 ui-sans-serif,system-ui,sans-serif;font-style:normal;letter-spacing:-.02em;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 10px 24px -12px rgba(0,0,0,.6);outline:6px solid #161A21;outline-offset:0;border:1px solid #262C36}
+.ig-t b{font-size:12px;font-weight:600;color:var(--mut);white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){.ig-row.l .ig-track{animation:iggo 42s linear infinite}.ig-row.r .ig-track{animation:iggo 46s linear infinite reverse}.ig-row:hover .ig-track{animation-play-state:paused}@keyframes iggo{to{transform:translateX(-50%)}}}
+`;
