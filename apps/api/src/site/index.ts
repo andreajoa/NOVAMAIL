@@ -3,6 +3,7 @@ import { CHAT_JS } from "./chat";
 import { PRODUCT_PAGES } from "./product";
 import { LEGAL_PAGES } from "./legal";
 import { SUPPORT_PAGES } from "./support";
+import { NEWSLETTER_GUIDES } from "./longtail-newsletter";
 import { DEFINITION, KEY_FACTS_EN } from "./definition";
 import { API_DOCS, esc, normalizeAlternates, render, SITE, UPDATED, type Page } from "./layout";
 import { GEO_PAGES } from "./geo-pages";
@@ -11,7 +12,7 @@ import { LONGTAIL_PT } from "./longtail-pt";
 import { PAGES } from "./pages";
 import { PAGES2 } from "./pages2";
 
-export const ALL: Page[] = [...PAGES, ...PAGES2, ...GEO_PAGES, ...LONGTAIL_EN, ...LONGTAIL_PT, ...PRODUCT_PAGES, ...LEGAL_PAGES, ...SUPPORT_PAGES];
+export const ALL: Page[] = [...PAGES, ...PAGES2, ...GEO_PAGES, ...LONGTAIL_EN, ...LONGTAIL_PT, ...PRODUCT_PAGES, ...LEGAL_PAGES, ...SUPPORT_PAGES, ...NEWSLETTER_GUIDES];
 const BY_PATH = new Map(ALL.map((p) => [p.path, p]));
 
 // IndexNow key (public by design: the key file proves we own the host).
