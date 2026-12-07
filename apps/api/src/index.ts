@@ -1,3 +1,4 @@
+import { support } from "./routes/support";
 import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
@@ -210,6 +211,7 @@ app.route("/messages", messages);
 // Platform owner.
 app.use("/admin/*", requireOwner);
 app.route("/admin", admin);
+app.route("/support", support);
 
 app.notFound((c) => c.json({ statusCode: 404, name: "not_found", message: "Route not found." }, 404));
 app.onError((err, c) => {

@@ -1,5 +1,5 @@
-// Pricing cards + zero-JS CSS (:has) interactive Contact Savings Calculator vs ActiveCampaign,
-// Klaviyo and Mailchimp. 100% monochrome black/white/gray palette.
+// Pricing cards + zero-JS CSS (:has) interactive Contact Savings Calculator vs typical per-contact platforms
+// (competitors are never named on the site). 100% monochrome black/white/gray palette.
 import { EXTRA_PACK, PLANS } from "../lib/plans";
 import { esc } from "./layout";
 
@@ -102,10 +102,10 @@ ${tiers
   .map(
     (x) => `<div class="calc-pane cp-${x.id}">
   <div class="c-box nm"><small>★ NovaMail (${esc(x.nmPlan)})</small><b>${x.nm}<span style="display:inline;font-size:14px;font-weight:500">${en ? "/month" : "/mês"}</span></b><span>${en ? "Unlimited contacts · CRM + Funnels + AI included" : "Contatos ilimitados · CRM + Funis + IA inclusos"}</span></div>
-  <div class="c-box"><small>ActiveCampaign (Pro)</small><b>~${x.ac}<span style="display:inline;font-size:14px;font-weight:500">${en ? "/month" : "/mês"}</span></b><span>${en ? "Priced by contact tier + paid add-ons" : "Cobra por faixa de contatos + extras pagos"}</span></div>
-  <div class="c-box"><small>Klaviyo (Email)</small><b>~${x.kl}<span style="display:inline;font-size:14px;font-weight:500">${en ? "/month" : "/mês"}</span></b><span>${en ? "Auto-upgrades bill as profiles grow" : "Sobe de faixa conforme a base cresce"}</span></div>
-  <div class="c-box"><small>Mailchimp (Standard)</small><b>~${x.mc}<span style="display:inline;font-size:14px;font-weight:500">${en ? "/month" : "/mês"}</span></b><span>${en ? "Counts contacts across audiences" : "Cobra por tamanho de audiência"}</span></div>
-  <div class="c-save"><span><b>${en ? `Estimated savings vs. ActiveCampaign at ${x.label}: up to ${x.saveYr}/year` : `Economia estimada vs. ActiveCampaign com ${x.label}: até ${x.saveYr}/ano`}</b> (${en ? `assuming ${x.sends} emails/month` : `enviando até ${x.sends} e-mails/mês`})</span><a href="/login" style="color:inherit;font-weight:700;text-decoration:underline">${en ? "Switch in 5 minutes →" : "Migrar em 5 minutos →"}</a></div>
+  <div class="c-box"><small>${en ? "Automation platform (pro tier)" : "Plataforma de automação (plano pro)"}</small><b>~${x.ac}<span style="display:inline;font-size:14px;font-weight:500">${en ? "/month" : "/mês"}</span></b><span>${en ? "Priced by contact tier + paid add-ons" : "Cobra por faixa de contatos + extras pagos"}</span></div>
+  <div class="c-box"><small>${en ? "E-commerce e-mail platform" : "Plataforma de e-mail para lojas"}</small><b>~${x.kl}<span style="display:inline;font-size:14px;font-weight:500">${en ? "/month" : "/mês"}</span></b><span>${en ? "Auto-upgrades bill as profiles grow" : "Sobe de faixa conforme a base cresce"}</span></div>
+  <div class="c-box"><small>${en ? "Popular e-mail marketing tool" : "Ferramenta popular de e-mail marketing"}</small><b>~${x.mc}<span style="display:inline;font-size:14px;font-weight:500">${en ? "/month" : "/mês"}</span></b><span>${en ? "Counts contacts across audiences" : "Cobra por tamanho de audiência"}</span></div>
+  <div class="c-save"><span><b>${en ? `Estimated savings vs. a typical per-contact platform at ${x.label}: up to ${x.saveYr}/year` : `Economia estimada vs. uma plataforma que cobra por contato com ${x.label}: até ${x.saveYr}/ano`}</b> (${en ? `assuming ${x.sends} emails/month` : `enviando até ${x.sends} e-mails/mês`})</span><a href="/login" style="color:inherit;font-weight:700;text-decoration:underline">${en ? "Switch in 5 minutes →" : "Migrar em 5 minutos →"}</a></div>
 </div>`,
   )
   .join("")}

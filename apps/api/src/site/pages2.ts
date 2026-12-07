@@ -332,32 +332,4 @@ export const PAGES2: Page[] = [
 <h2>Django and Flask</h2><p>Call the same function from a view, a signal or a background task (Celery, RQ). Keep the API key in an environment variable and use an <code>Idempotency-Key</code> so retries never send twice.</p></section>`,
   },
 
-  // ---------------- legal (server-rendered for crawlers; same text as the dashboard) ----------------
-  {
-    path: "/terms",
-    title: "Terms of Service | NovaMail",
-    description: "NovaMail Terms of Service: accounts, plans and billing, limits and suspension, availability, liability and termination.",
-    h1: "Terms of Service",
-    lead: "The rules for using NovaMail. Updated 3 December 2026.",
-    priority: 0.3,
-    body: `<section class="prose"><h3>1. Service</h3><p>NovaMail provides email campaigns, visual automations, CRM, contact lists, an email API, domain verification and delivery reporting. By creating an account you accept these Terms and the Acceptable Use Policy.</p><h3>2. Account</h3><p>You are responsible for your API keys and everything sent with them. Before subscribing, you may send up to 5 preview test messages per day exclusively to your own verified account email address.</p><h3>3. Plans, billing and 14-day money-back guarantee</h3><p>There is no free bulk-sending plan. Creating an account costs nothing, and sending to external contacts requires a paid plan. Plans are billed monthly or yearly through Stripe, renew automatically and can be cancelled anytime; paid access lasts until the end of the paid period. First-time subscribers may request a 100% refund within 14 calendar days of their initial payment by emailing contato@novaemail.online, provided the account has sent fewer than 1,000 emails and has not violated the Acceptable Use Policy.</p><h3>4. Limits and suspension</h3><p>Accounts above a 5% bounce rate or 0.3% spam-complaint rate are suspended automatically to protect every customer's deliverability. We may suspend accounts that violate the Acceptable Use Policy.</p><h3>5. Availability</h3><p>The service is provided "as is". Final delivery depends on receiving providers we do not control.</p><h3>6. Liability</h3><p>Our total liability is limited to the amount you paid in the 3 months before the event.</p><h3>7. Governing law</h3><p>These Terms are governed by the laws of Brazil.</p></section>`,
-  },
-  {
-    path: "/aup",
-    title: "Acceptable Use Policy (Anti-Spam) | NovaMail",
-    description: "What you can and cannot send with NovaMail: opt-in only, no purchased or scraped lists, authentication and one-click unsubscribe required.",
-    h1: "Acceptable Use Policy",
-    lead: "NovaMail is for email people asked for. Updated 17 November 2026.",
-    priority: 0.3,
-    body: `<section class="prose"><h3>Allowed</h3><p>Transactional email and marketing to people who clearly opted in and can leave anytime.</p><h3>Forbidden</h3><p>Purchased, rented, scraped or generated lists; bulk cold email; phishing, malware, scams and illegal content; forged senders; hidden unsubscribe; sending from domains you do not control.</p><h3>Required</h3><p>Verified domain with SPF, DKIM and DMARC; a working unsubscribe in every marketing email; honour unsubscribes immediately; keep complaints below 0.1%.</p><h3>Enforcement</h3><p>We monitor bounces, complaints and blocklists. Violations lead to immediate suspension and may lead to termination.</p><h3>Reporting abuse</h3><p>Write to contato@novaemail.online with the email you received (headers included if possible).</p></section>`,
-  },
-  {
-    path: "/privacy",
-    title: "Privacy Policy (GDPR & LGPD) | NovaMail",
-    description: "How NovaMail handles account data and the emails and contacts you send: what we collect, why, for how long, sub-processors and your rights.",
-    h1: "Privacy Policy",
-    lead: "How we handle your data and your contacts' data. Updated 26 November 2026.",
-    priority: 0.3,
-    body: `<section class="prose"><h3>Roles</h3><p>NovaMail is the controller of your account data. For the emails you send and your contact lists, you are the controller and NovaMail is a processor acting on your instructions.</p><h3>What we collect</h3><p>Login email, access logs, API keys (stored only as hashes), sending metadata and payment data processed by Stripe (we never store card numbers). Campaign and funnel emails include first-party open and click tracking (a pixel and signed links) so senders can measure engagement and branch automations; tracking data is tied to the email, not used for advertising, and kept for up to 90 days.</p><h3>Retention</h3><p>Sending metadata up to 90 days; bodies of API-sent emails are not kept after sending (campaign and template content stays in your account until you delete it); suppression lists while the account exists; account data until closure plus legal retention.</p><h3>Sub-processors</h3><p>Cloudflare (API and dashboard hosting), Amazon Web Services (email delivery through Amazon SES), Stripe (payments). We do not sell data.</p><h3>Your rights</h3><p>Access, correction, portability, deletion and objection under GDPR and Brazil's LGPD. Write to contato@novaemail.online; we reply within 15 days.</p></section>`,
-  },
 ];

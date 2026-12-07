@@ -9,7 +9,9 @@ export function Login({ onDone, embedded = false }: { onDone: () => void; embedd
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem("nm_login") ?? "{}") as { step?: "email" | "code"; email?: string; at?: number }; } catch { return {}; } })();
   const fresh = saved.at && Date.now() - saved.at < 10 * 60_000;
   const [step, setStepRaw] = useState<"email" | "code">(fresh && saved.step === "code" && saved.email ? "code" : "email");
-  const [email, setEmail] = useState(fresh ? (saved.email ?? "") : "");
+  // The marketing site's "Start free" form sends ?email= so the visitor doesn't type it twice.
+  const fromSite = new URLSearchParams(location.search).get("email")?.trim().slice(0, 200) ?? "";
+  const [email, setEmail] = useState(fromSite || (fresh ? (saved.email ?? "") : ""));
   const setStep = (s: "email" | "code") => {
     setStepRaw(s);
     try { s === "code" ? sessionStorage.setItem("nm_login", JSON.stringify({ step: s, email, at: Date.now() })) : sessionStorage.removeItem("nm_login"); } catch { /* private mode */ }

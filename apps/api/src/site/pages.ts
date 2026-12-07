@@ -1,11 +1,10 @@
+import { PLAN_CSS, planTable } from "./showcase";
+import { home2, HOME2_FAQ } from "./home2";
 import { EXPLAIN_CSS, costChart, howItWorks } from "./explainers";
-import { home, HOME_CSS } from "./home";
 import { DEFINITION } from "./definition";
 import { pricingCards, savingsCalculator } from "./pricing";
 import { API_DOCS, esc, type Page } from "./layout";
 
-const HOME_EN = home("en");
-const HOME_PT = home("pt-BR");
 
 const code = (s: string) => `<pre><code>${esc(s)}</code></pre>`;
 const steps = (items: [string, string][]) =>
@@ -79,46 +78,26 @@ const HOW = steps([
 export const PAGES: Page[] = [
   {
     path: "/",
-    title: "NovaMail — Email marketing for businesses, from $12/month",
-    description: "NovaMail is an email marketing service: send newsletters, promotions and automatic emails to your customers from your own address. From $12/month, unlimited contacts.",
-    h1: "Send emails to your customers and sell more.",
+    title: "NovaMail — Newsletter platform with 0% fees, from $12/month",
+    description: "Start a newsletter, publish it on your own website, grow with referrals and Boosts, and earn from paid subscriptions and sponsors with 0% fees. Unlimited subscribers from $12/mo.",
+    h1: "Start a newsletter people pay to read.",
     lead: DEFINITION.en,
-    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "pt-BR": "/pt/" },
+    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "en-NZ": "/nz", "pt-BR": "/pt/" },
     priority: 1,
-    ...HOME_EN,
-    extraCss: HOME_CSS,
-    faq: [
-      ["What is NovaMail?", DEFINITION.en],
-      ["Who is NovaMail for?", "Online stores (Shopify, WooCommerce, Hotmart, Kiwify, Stripe), small businesses and service providers such as clinics, schools, agencies and consultants, creators who write newsletters, and apps that need to send order, receipt and password-reset emails."],
-      ["How does NovaMail charge?", "You pay a fixed monthly price for the number of emails you send. One email is one message delivered to one person. Starter is $12/month for 10,000 emails, Pro $25/month for 30,000 and Scale $79/month for 100,000. Contacts are unlimited on every plan. You are charged in US dollars, with no setup fee and no contract."],
-      ["What do I get when I pay?", "Every feature on every plan: 30 ready-made email designs, campaigns, automatic emails (welcome, abandoned cart, win-back), sign-up forms and pop-ups, a contact history that shows who opened, clicked and bought, store connections, an AI writer, team members and an email API."],
-      ["Will my emails say “Powered by NovaMail”?", "On Starter and Pro, a small “Powered by NovaMail” line appears at the bottom of your emails, forms and pop-ups. The Scale plan ($79/month) removes it so everything shows only your brand."],
-      ["Can I try it before paying?", "Yes. Signing up is free. You can set everything up and send up to 5 test emails a day to yourself. When you choose a plan you have 14 days to ask for your money back."],
-      ["Why is NovaMail cheaper than Mailchimp, ActiveCampaign, Klaviyo or beehiiv?", "They charge by how many contacts or subscribers you keep, so the bill grows with your list even if you email less. NovaMail charges only for emails sent. With 10,000 contacts you pay about $25/month on NovaMail instead of roughly $135 to $375/month elsewhere."],
-      ["Do you allow bought lists or cold email?", "No. NovaMail is only for people who agreed to receive your emails, and for order and account emails. This protects your delivery to the inbox."],
-    ],
+    ...home2("en"),
+    faq: HOME2_FAQ.en,
   },
   {
     path: "/pt/",
     lang: "pt-BR",
-    title: "NovaMail — E-mail marketing para empresas, a partir de US$12/mês",
-    description: "O NovaMail é um serviço de e-mail marketing: mande newsletters, promoções e e-mails automáticos aos seus clientes com o endereço da sua empresa. A partir de US$12/mês.",
-    h1: "Mande e-mails para seus clientes e venda mais.",
+    title: "NovaMail — Plataforma de newsletter com 0% de taxa, a partir de US$12/mês",
+    description: "Crie sua newsletter, publique no seu site, cresça com indicações e Boosts e ganhe com assinatura paga e patrocínios com 0% de taxa. Assinantes ilimitados a partir de US$12/mês.",
+    h1: "Crie uma newsletter que as pessoas pagam para ler.",
     lead: DEFINITION.pt,
-    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "pt-BR": "/pt/" },
+    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "en-NZ": "/nz", "pt-BR": "/pt/" },
     priority: 0.95,
-    ...HOME_PT,
-    extraCss: HOME_CSS,
-    faq: [
-      ["O que é o NovaMail?", DEFINITION.pt],
-      ["Para quem é o NovaMail?", "Lojas virtuais (Shopify, WooCommerce, Hotmart, Kiwify, Stripe), pequenas empresas e prestadores de serviço como clínicas, escolas, agências e consultores, criadores que escrevem newsletter e aplicativos que precisam mandar e-mails de pedido, recibo e redefinição de senha."],
-      ["Como o NovaMail cobra?", "Você paga um valor fixo por mês de acordo com quantos e-mails envia. Um e-mail é uma mensagem entregue para uma pessoa. Starter custa US$12/mês para 10.000 e-mails, Pro US$25/mês para 30.000 e Scale US$79/mês para 100.000. Os contatos são ilimitados em todos os planos. A cobrança é em dólar no cartão, sem taxa de adesão e sem fidelidade."],
-      ["O que eu recebo quando pago?", "Todos os recursos em todos os planos: 30 modelos de e-mail prontos, campanhas, e-mails automáticos (boas-vindas, carrinho abandonado, Pix não pago, reconquista), formulários e pop-ups, histórico de cada contato mostrando quem abriu, clicou e comprou, conexão com a loja, IA que escreve, equipe e API de e-mail."],
-      ["Meus e-mails vão aparecer com “Powered by NovaMail”?", "Nos planos Starter e Pro aparece uma linha pequena “Powered by NovaMail” no rodapé dos e-mails, formulários e pop-ups. O plano Scale (US$79/mês) tira essa linha e tudo fica só com a sua marca."],
-      ["Posso testar antes de pagar?", "Sim. O cadastro é grátis. Você configura tudo e manda até 5 e-mails de teste por dia para você mesmo. Quando escolher um plano, tem 14 dias para pedir o dinheiro de volta."],
-      ["Por que o NovaMail sai mais barato que Mailchimp, ActiveCampaign, Klaviyo, RD Station ou beehiiv?", "Eles cobram pela quantidade de contatos ou assinantes guardados, então a conta sobe junto com a lista, mesmo que você mande poucos e-mails. O NovaMail cobra só pelos e-mails enviados. Com 10.000 contatos você paga cerca de US$25/mês no NovaMail, contra algo entre US$135 e US$375/mês nos outros."],
-      ["Posso usar listas compradas?", "Não. O NovaMail é só para pessoas que aceitaram receber seus e-mails (LGPD) e para e-mails de pedido e de conta. Isso protege a entrega na caixa de entrada."],
-    ],
+    ...home2("pt"),
+    faq: HOME2_FAQ.pt,
   },
   {
     path: "/email-marketing",
@@ -156,9 +135,10 @@ export const PAGES: Page[] = [
     h1: "Pricing: priced by emails sent, never by contacts",
     lead: "You pay a fixed monthly price for the emails you send. One email = one message delivered to one person. Contacts are unlimited and every feature is in every plan. Starter and Pro show a small “Powered by NovaMail” line; Scale removes it. No contract, cancel anytime.",
     priority: 0.9,
-    extraCss: EXPLAIN_CSS,
+    extraCss: EXPLAIN_CSS + PLAN_CSS,
     alternates: { en: "/pricing", "pt-BR": "/pt/precos" },
     body: `<section>${savingsCalculator("en")}${pricingCards("en")}</section>${costChart()}${howItWorks()}
+${planTable("en")}
 <section style="margin-top:28px">${PLANS_TABLE}</section>
 <section class="prose"><h2>What counts as an email?</h2><p>Each recipient of each message is one email. A campaign to 2,000 contacts uses 2,000 emails; an order confirmation to one customer uses one.</p>
 <h2>What happens if I hit my limit?</h2><p>API requests return HTTP 429 with a clear message and running campaigns pause automatically. Upgrade in the dashboard and sending resumes immediately.</p></section>`,

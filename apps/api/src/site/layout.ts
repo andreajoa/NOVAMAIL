@@ -33,8 +33,11 @@ export interface Page {
   extraCss?: string;
   /** Optional inline progressive-enhancement script (protected with per-response CSP nonce). */
   inlineScript?: string;
+  /** Keep the light header even with a custom hero (the new home). */
+  lightHeader?: boolean;
 }
 
+import { HOOK_CSS, hookMarquee } from "./showcase";
 import { PRICING_CSS } from "./pricing";
 import { DEFINITION } from "./definition";
 
@@ -58,7 +61,28 @@ a{color:inherit}a:hover{opacity:.78}.w{max-width:1100px;margin:0 auto;padding:0 
 .hdr-wrap.topdark{background:rgba(9,9,11,.9);color:#fafafa;border-bottom-color:#27272a}
 header.top{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:8px;font-weight:700;text-decoration:none;letter-spacing:-.02em;font-size:17px}.logo i{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--acc);color:var(--bg);font-style:normal;font-size:14px}
-nav.m{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mut)}nav.m a{text-decoration:none}
+nav.m{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mut)}nav.m a{text-decoration:none}.mm{display:flex;align-items:center;gap:2px;font-size:14.5px;margin-right:auto;margin-left:18px}
+.mm-l,.mm-t{display:inline-flex;align-items:center;gap:5px;padding:8px 11px;border-radius:9px;color:inherit;text-decoration:none;background:none;border:0;font:inherit;font-weight:550;cursor:pointer;opacity:.88}
+.mm-t span{font-size:10px;opacity:.6;transition:transform .2s}
+.mm-l:hover,.mm-t:hover,.mm-i:focus-within .mm-t{opacity:1;background:color-mix(in srgb,currentColor 8%,transparent)}
+.mm-i{position:relative}
+.mm-p{position:absolute;left:-12px;top:100%;padding-top:10px;display:none;z-index:60}
+.mm-i:hover .mm-p,.mm-i:focus-within .mm-p{display:block}
+.mm-i:hover .mm-t span,.mm-i:focus-within .mm-t span{transform:rotate(180deg)}
+.mm-g{display:grid;grid-template-columns:repeat(var(--cols),minmax(200px,1fr));gap:6px 22px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 24px 70px -24px rgba(9,9,11,.35);width:max-content;max-width:min(980px,calc(100vw - 40px))}
+.mm-h{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin:4px 0 8px}
+.mm-g a{display:grid;gap:1px;padding:8px 10px;margin:0 -10px;border-radius:10px;text-decoration:none;color:var(--fg)}
+.mm-g a:hover,.mm-g a:focus-visible{background:var(--accent-soft,rgba(127,127,127,.12))}
+.mm-g a b{font-size:14px;font-weight:650}.mm-g a small{font-size:12.5px;color:var(--mut);line-height:1.35}
+.mm-i:nth-last-child(-n+3) .mm-p{left:auto;right:-12px}
+.mm-mob{display:none;position:relative}
+.mm-mob>summary{list-style:none;cursor:pointer;font-size:20px;line-height:1;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.mm-mob>summary::-webkit-details-marker{display:none}
+.mm-mp{position:absolute;right:0;top:calc(100% + 8px);width:min(320px,calc(100vw - 32px));max-height:75vh;overflow:auto;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:0 24px 70px -24px rgba(9,9,11,.4);z-index:60}
+.mm-mp details{border-bottom:1px solid var(--line);padding:10px 0}.mm-mp summary{font-weight:650}
+.mm-mp a{display:block;padding:6px 0;text-decoration:none;color:var(--fg);font-size:14.5px}
+.mm-mp .mm-ml{font-weight:650;padding:10px 0;border-bottom:1px solid var(--line)}
+@media(max-width:980px){.mm{display:none}.mm-mob{display:block;margin-left:auto;order:3}}@media(max-width:560px){.nav-signin,.lang-pill{display:none}}body{overflow-x:clip}
 .nav-act{display:flex;align-items:center;gap:10px}
 .lang-pill{font-size:12px;font-weight:650;padding:5px 9px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:var(--mut)}
 .topdark .lang-pill{border-color:#3f3f46;color:#d4d4d8}
@@ -85,12 +109,72 @@ footer{background:#09090b;color:#a1a1aa;margin-top:64px;padding:56px 0 40px;font
 .fregions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.fregions a{display:inline-block;margin:0;padding:4px 10px;border:1px solid #27272a;border-radius:999px;font-size:12.5px;color:#d4d4d8}
 @media(max-width:760px){nav.m{display:none}}`;
 
+type MenuCol = [string, [string, string, string][]];
+type MenuItem = [string, MenuCol[]] | [string, string];
+const MENU_EN: MenuItem[] = [
+  ["Product", [
+    ["Create", [["/features", "Newsletter editor", "30 designs, AI writer, polls"], ["/features", "Newsletter website", "Archive, pages, SEO, your domain"], ["/features", "Podcast hosting", "Apple & Spotify feed, no download limit"], ["/features", "Community", "Comments, replies, moderation"]]],
+    ["Grow", [["/features", "Referral program", "Rewards at every milestone"], ["/features", "Recommendations & Boosts", "Grow with other newsletters"], ["/email-marketing", "Forms, pop-ups & automations", "Welcome series and segments"], ["/integrations", "Integrations", "Shopify, WooCommerce, Zapier"]]],
+    ["Monetize", [["/monetization", "Paid subscriptions", "0% fee, your own Stripe"], ["/monetization", "Sponsorships", "Media kit with real numbers"], ["/monetization", "Digital products & tips", "Sell guides, accept tips"], ["/sponsors", "Sponsor directory", "Newsletters open to sponsors"]]],
+    ["Platform", [["/crm", "CRM & pipeline", "Lead scoring and deals"], ["/transactional-email-api", "E-mail API", "Order, receipt and login e-mails"], ["/ai-agents", "AI agents (MCP)", "Run NovaMail from Claude or Codex"], ["/features", "All features →", "Everything in one plan"]]],
+  ]],
+  ["How it works", "/how-it-works"],
+  ["Solutions", [
+    ["Creators", [["/for/creators", "Creators & writers", "Start and grow a newsletter"], ["/monetization", "Paid newsletters", "Turn readers into income"], ["/how-it-works", "Start in 10 minutes", "Step-by-step launch"]]],
+    ["Businesses", [["/for/shopify", "Shopify stores", "Abandoned carts and promos"], ["/for/woocommerce", "WooCommerce", "Orders and win-back"], ["/for/saas", "SaaS & startups", "Onboarding and product e-mail"], ["/for/agencies", "Agencies", "Manage client workspaces"]]],
+    ["Regions", [["/", "United States", "CAN-SPAM"], ["/ca", "Canada", "CASL ready"], ["/uk", "United Kingdom", "UK GDPR & PECR"], ["/au", "Australia", "Spam Act 2003"], ["/nz", "New Zealand", "UEMA 2007"], ["/pt/", "Brasil", "LGPD"]]],
+  ]],
+  ["Resources", [
+    ["Learn", [["/guides", "Guides", "Deliverability, DNS, compliance"], ["/email-templates", "E-mail templates", "Ready-made designs"], ["/tools/email-spam-checker", "Spam checker", "Free score for any e-mail"]]],
+    ["Company", [["/legal", "Legal & trust", "Terms, privacy, DPA, security"], ["/support", "Support", "Chat and e-mail help"], ["/pricing", "Pricing", "Plans and calculator"]]],
+  ]],
+  ["Pricing", "/pricing"],
+];
+const MENU_PT: MenuItem[] = [
+  ["Produto", [
+    ["Criar", [["/pt/recursos", "Editor de newsletter", "30 modelos, IA, enquetes"], ["/pt/recursos", "Site da newsletter", "Arquivo, páginas, SEO, seu domínio"], ["/pt/recursos", "Podcast", "Feed Apple e Spotify, sem limite"], ["/pt/recursos", "Comunidade", "Comentários e moderação"]]],
+    ["Crescer", [["/pt/recursos", "Programa de indicação", "Prêmios em cada meta"], ["/pt/recursos", "Recomendações e Boosts", "Cresça com outras newsletters"], ["/pt/solucoes", "Formulários e automações", "Boas-vindas e segmentos"], ["/pt/para/ecommerce", "Integrações", "Shopify, Hotmart, Kiwify"]]],
+    ["Ganhar", [["/pt/monetizar", "Assinatura paga", "0% de taxa, sua Stripe"], ["/pt/monetizar", "Patrocínios", "Mídia kit com números reais"], ["/pt/monetizar", "Produtos e gorjetas", "Venda guias, receba gorjetas"], ["/sponsors", "Diretório de patrocínio", "Newsletters abertas a anúncios"]]],
+    ["Plataforma", [["/pt/solucoes", "CRM e funil", "Pontuação e negócios"], ["/pt/para/saas-devs", "API de e-mail", "Pedido, recibo e login"], ["/pt/guias", "Guias", "Entregabilidade e LGPD"], ["/pt/recursos", "Todos os recursos →", "Tudo num plano só"]]],
+  ]],
+  ["Como funciona", "/pt/como-funciona"],
+  ["Soluções", [
+    ["Criadores", [["/pt/para/infoprodutores", "Criadores e infoprodutores", "Newsletter, Hotmart e Kiwify"], ["/pt/monetizar", "Newsletter paga", "Transforme leitores em renda"], ["/pt/como-funciona", "Comece em 10 minutos", "Passo a passo"]]],
+    ["Empresas", [["/pt/para/ecommerce", "Lojas virtuais", "Carrinho abandonado e Pix"], ["/pt/para/agencias", "Agências", "Contas de clientes"], ["/pt/para/negocios-locais", "Negócios locais", "Clínicas, escolas, serviços"], ["/pt/para/saas-devs", "SaaS e devs", "E-mails do produto"]]],
+  ]],
+  ["Recursos", [
+    ["Aprender", [["/pt/guias", "Guias", "Domínio, spam, LGPD"], ["/pt/modelos", "Modelos de e-mail", "Prontos para usar"], ["/pt/ferramentas/teste-spam-email", "Teste de spam", "Nota grátis do seu e-mail"]]],
+    ["Empresa", [["/pt/legal", "Jurídico e confiança", "Termos, privacidade, segurança"], ["/pt/suporte", "Suporte", "Chat e e-mail"], ["/pt/precos", "Preços", "Planos e calculadora"]]],
+  ]],
+  ["Preços", "/pt/precos"],
+];
+
+function menuHtml(items: MenuItem[], label: string) {
+  const desk = items
+    .map(([name, v]) =>
+      typeof v === "string"
+        ? `<a class="mm-l" href="${v}">${esc(name)}</a>`
+        : `<div class="mm-i"><button class="mm-t" type="button" aria-haspopup="true">${esc(name)}<span aria-hidden="true">▾</span></button><div class="mm-p"><div class="mm-g" style="--cols:${v.length}">${v
+            .map(([h, links]) => `<div><p class="mm-h">${esc(h)}</p>${links.map(([href, t, d]) => `<a href="${href}"><b>${esc(t)}</b><small>${esc(d)}</small></a>`).join("")}</div>`)
+            .join("")}</div></div></div>`,
+    )
+    .join("");
+  const mob = items
+    .map(([name, v]) =>
+      typeof v === "string"
+        ? `<a class="mm-ml" href="${v}">${esc(name)}</a>`
+        : `<details><summary>${esc(name)}</summary>${v.map(([h, links]) => `<p class="mm-h">${esc(h)}</p>${links.map(([href, t]) => `<a href="${href}">${esc(t)}</a>`).join("")}`).join("")}</details>`,
+    )
+    .join("");
+  return `<nav class="mm" aria-label="${label}">${desk}</nav><details class="mm-mob"><summary aria-label="${label}">☰</summary><div class="mm-mp">${mob}</div></details>`;
+}
+
 function navHtml(pt: boolean, switchHref: string) {
   if (pt) {
-    return `<nav class="m" aria-label="Principal"><a href="/pt/solucoes">Soluções</a><a href="/pt/modelos">Modelos</a><a href="/pt/comparar">Comparar</a><a href="/pt/precos">Preços</a><a href="/pt/guias">Guias</a><a href="/pt/ferramentas/teste-spam-email">Teste Anti-Spam</a></nav>
+    return `${menuHtml(MENU_PT, "Principal")}
 <div class="nav-act"><a class="lang-pill" href="${esc(switchHref)}" hreflang="en">EN</a><a class="nav-signin" href="/login">Entrar</a><a class="btn sm" href="/login">Começar agora →</a></div>`;
   }
-  return `<nav class="m" aria-label="Main"><a href="/email-marketing">Email marketing</a><a href="/crm">CRM</a><a href="/email-templates">Templates</a><a href="/compare">Compare</a><a href="/pricing">Pricing</a><a href="/guides">Guides</a></nav>
+  return `${menuHtml(MENU_EN, "Main")}
 <div class="nav-act"><a class="lang-pill" href="${esc(switchHref)}" hreflang="pt-BR">PT</a><a class="nav-signin" href="/login">Sign in</a><a class="btn sm" href="/login">Get started →</a></div>`;
 }
 
@@ -106,18 +190,13 @@ export const FOOTER_EN: [string, [string, string][]][] = [
     ["/tools/email-spam-checker", "Free spam score checker"],
     ["/pricing", "Pricing & calculator"],
   ]],
-  ["Compare", [
-    ["/beehiiv-alternative", "beehiiv alternative"],
-    ["/activecampaign-alternative", "ActiveCampaign alternative"],
-    ["/klaviyo-alternative", "Klaviyo alternative"],
-    ["/mailchimp-alternative", "Mailchimp alternative"],
-    ["/brevo-alternative", "Brevo alternative"],
-    ["/mailerlite-alternative", "MailerLite alternative"],
-    ["/constant-contact-alternative", "Constant Contact alternative"],
-    ["/convertkit-alternative", "Kit (ConvertKit) alternative"],
-    ["/hubspot-email-alternative", "HubSpot alternative"],
-    ["/resend-alternative", "Resend alternative"],
-    ["/compare", "All comparisons →"],
+  ["Newsletter", [
+    ["/features", "All features"],
+    ["/how-it-works", "How to start a newsletter"],
+    ["/monetization", "Make money with a newsletter"],
+    ["/sponsors", "Sponsor directory"],
+    ["/pricing#compare-plans", "Compare plans"],
+    ["/support", "Support & chat"],
   ]],
   ["Solutions & Templates", [
     ["/for/shopify", "For Shopify stores"],
@@ -137,9 +216,11 @@ export const FOOTER_EN: [string, [string, string][]][] = [
     ["/guides/pay-per-email-vs-pay-per-contact", "Pay-per-email vs contacts"],
     [API_DOCS, "OpenAPI 3.1 docs"],
     [STATUS, "System status"],
+    ["/legal", "Legal center"],
     ["/terms", "Terms"],
-    ["/aup", "Acceptable use"],
     ["/privacy", "Privacy (GDPR & LGPD)"],
+    ["/cookies", "Cookies"],
+    ["/refund-policy", "Refund policy"],
   ]],
 ];
 
@@ -154,15 +235,13 @@ export const FOOTER_PT: [string, [string, string][]][] = [
     ["/ai-agents", "Claude Code e Codex (MCP)"],
     [STATUS, "Status ao vivo"],
   ]],
-  ["Comparar", [
-    ["/pt/alternativa-beehiiv", "Alternativa à beehiiv"],
-    ["/pt/alternativa-rd-station", "Alternativa ao RD Station"],
-    ["/pt/alternativa-activecampaign", "Alternativa ao ActiveCampaign"],
-    ["/pt/alternativa-mailchimp", "Alternativa ao Mailchimp"],
-    ["/pt/alternativa-klaviyo", "Alternativa ao Klaviyo"],
-    ["/pt/alternativa-leadlovers", "Alternativa ao LeadLovers"],
-    ["/pt/alternativa-brevo", "Alternativa ao Brevo"],
-    ["/pt/comparar", "Ver todos os comparativos →"],
+  ["Newsletter", [
+    ["/pt/recursos", "Todos os recursos"],
+    ["/pt/como-funciona", "Como criar uma newsletter"],
+    ["/pt/monetizar", "Ganhar dinheiro com newsletter"],
+    ["/sponsors", "Diretório de patrocínio"],
+    ["/pt/precos#compare-plans", "Comparar planos"],
+    ["/pt/suporte", "Suporte e chat"],
   ]],
   ["Segmentos e Modelos", [
     ["/pt/para/ecommerce", "Para E-commerce e Lojas"],
@@ -179,9 +258,11 @@ export const FOOTER_PT: [string, [string, string][]][] = [
     ["/pt/guias/por-que-email-cai-no-spam", "Como sair do Spam no Gmail"],
     ["/pt/guias/lgpd-email-marketing", "Guia LGPD no E-mail Marketing"],
     ["/pt/guias", "Todos os guias →"],
-    ["/terms", "Termos de Uso"],
-    ["/aup", "Uso Aceitável"],
-    ["/privacy", "Privacidade (LGPD)"],
+    ["/pt/legal", "Central jurídica"],
+    ["/pt/termos", "Termos de Uso"],
+    ["/pt/privacidade", "Privacidade (LGPD)"],
+    ["/pt/cookies", "Cookies"],
+    ["/pt/reembolso", "Reembolso"],
     ["/", "English (Global)"],
   ]],
 ];
@@ -333,13 +414,13 @@ export function render(p: Page, all: Page[], nonce = ""): string {
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(p.title)}"><meta name="twitter:description" content="${esc(p.description)}"><meta name="twitter:image" content="${SITE}/og.png">
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="alternate" type="text/plain" title="LLM summary" href="/llms.txt">
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": ld }).replace(/</g, "\\u003c")}</script>
-<style>${CSS}${PRICING_CSS}${p.extraCss ?? ""}</style></head><body>
-<div class="hdr-wrap${p.heroHtml ? " topdark" : ""}"><div class="w"><header class="top"><a class="logo" href="${pt ? "/pt/" : "/"}"><i aria-hidden="true">✉</i>NovaMail</a>${navHtml(pt, switchHref)}</header></div></div>
+<style>${CSS}${PRICING_CSS}${HOOK_CSS}${p.extraCss ?? ""}</style></head><body>
+<div class="hdr-wrap${p.heroHtml && !p.lightHeader ? " topdark" : ""}"><div class="w"><header class="top"><a class="logo" href="${pt ? "/pt/" : "/"}"><i aria-hidden="true">✉</i>NovaMail</a>${navHtml(pt, switchHref)}</header></div></div>
 <main class="w">${p.heroHtml ?? `<div class="hero">${crumbHtml}<h1>${esc(p.h1)}</h1><p class="lead">${esc(p.lead)}</p>${tldrHtml}<div class="cta"><a class="btn" href="/login">${pt ? "Começar agora →" : "Get started →"}</a><a class="btn g" href="${pt ? "/pt/precos" : "/pricing"}">${pt ? "Ver planos e calculadora" : "See plans & calculator"}</a></div></div>`}
-${p.body}${faqHtml}${p.finale ?? `<section class="hero" style="text-align:center;border-top:1px solid var(--line);margin-top:24px"><h2>${pt ? "Pronto para colocar seu e-mail marketing para vender?" : "Ready to send emails that actually reach the inbox?"}</h2><p class="lead" style="margin-inline:auto">${pt ? "Conecte seu domínio em 1 clique, teste no seu próprio e-mail agora mesmo e ative seu plano a partir de US$12/mês com garantia de 14 dias." : "Connect your domain in 1 click, send a preview to your own inbox in seconds, and launch from $12/month with a 14-day money-back guarantee."}</p><div class="cta" style="justify-content:center"><a class="btn" href="/login">${pt ? "Criar conta e testar agora →" : "Create account & preview now →"}</a><a class="btn g" href="${pt ? "/pt/precos" : "/pricing"}">${pt ? "Comparar planos" : "Compare plans"}</a></div></section>`}</main>${scriptBody && nonce ? `<script nonce="${nonce}">${scriptBody}</script>` : ""}
+${hookMarquee(pt ? "pt" : "en")}${p.body}${faqHtml}${hookMarquee(pt ? "pt" : "en", true)}${p.finale ?? `<section class="hero" style="text-align:center;border-top:1px solid var(--line);margin-top:24px"><h2>${pt ? "Pronto para colocar seu e-mail marketing para vender?" : "Ready to send emails that actually reach the inbox?"}</h2><p class="lead" style="margin-inline:auto">${pt ? "Conecte seu domínio em 1 clique, teste no seu próprio e-mail agora mesmo e ative seu plano a partir de US$12/mês com garantia de 14 dias." : "Connect your domain in 1 click, send a preview to your own inbox in seconds, and launch from $12/month with a 14-day money-back guarantee."}</p><div class="cta" style="justify-content:center"><a class="btn" href="/login">${pt ? "Criar conta e testar agora →" : "Create account & preview now →"}</a><a class="btn g" href="${pt ? "/pt/precos" : "/pricing"}">${pt ? "Comparar planos" : "Compare plans"}</a></div></section>`}</main>${scriptBody && nonce ? `<script nonce="${nonce}">${scriptBody}</script>` : ""}<script src="/chat.js" defer></script>
 <footer><div class="w"><a class="flogo" href="${pt ? "/pt/" : "/"}"><i aria-hidden="true">✉</i>NovaMail</a><p class="ftag">${pt ? "E-mail marketing, funis automáticos, CRM e API transacional — conexão de domínio em 1 clique e contatos ilimitados." : "Email marketing, visual automations, CRM and transactional API — 1-click domain setup and unlimited contacts."}</p>
-<div class="fregions" aria-label="${pt ? "Regiões atendidas" : "Regions served"}"><a href="/">United States</a><a href="/ca">Canada (CASL)</a><a href="/uk">United Kingdom (PECR)</a><a href="/au">Australia (Spam Act)</a><a href="/pt/">Brasil (LGPD)</a></div>
-<div class="cols">${footerCols.map(([h, ls]) => `<div><b>${esc(h)}</b>${ls.map(([href, t]) => `<a href="${href}">${esc(t)}</a>`).join("")}</div>`).join("")}</div><div class="fbottom"><span>© 2026 NovaMail · US · CA · UK · AU · BR · ${pt ? "Hospedagem" : "Hosting"}: <a class="fhost" href="https://nexaclouds.online/">NexaCloud</a></span><span>${pt ? "Atualizado em" : "Updated"} ${UPDATED}</span></div></div></footer>
+<div class="fregions" aria-label="${pt ? "Regiões atendidas" : "Regions served"}"><a href="/">United States</a><a href="/ca">Canada (CASL)</a><a href="/uk">United Kingdom (PECR)</a><a href="/au">Australia (Spam Act)</a><a href="/nz">New Zealand (UEMA)</a><a href="/pt/">Brasil (LGPD)</a></div>
+<div class="cols">${footerCols.map(([h, ls]) => `<div><b>${esc(h)}</b>${ls.map(([href, t]) => `<a href="${href}">${esc(t)}</a>`).join("")}</div>`).join("")}</div><div class="fbottom"><span>© 2026 NovaMail · US · CA · UK · AU · NZ · BR · ${pt ? "Hospedagem" : "Hosting"}: <a class="fhost" href="https://nexaclouds.online/">NexaCloud</a></span><span>${pt ? "Atualizado em" : "Updated"} ${UPDATED}</span></div></div></footer>
 </body></html>`;
 }
 

@@ -496,18 +496,18 @@ describe("public site (SEO/GEO)", () => {
   it("serves server-rendered, crawlable pages with structured data", async () => {
     const home = await get("/");
     expect(home.type).toContain("text/html");
-    expect(home.text).toContain('Send emails to your customers and <em><span class="tw"');
-    expect(home.text).toContain(">sell more</span></em>");
+    expect(home.text).toContain("Start a newsletter people <mark>pay</mark> to read.");
     expect(home.text.match(/<h1/g)?.length).toBe(1);
     expect(home.text).toContain('"@type":"FAQPage"');
     expect(home.text).toContain('"@type":"SoftwareApplication"');
     expect(home.text).toContain('hreflang="pt-BR"');
     expect(home.text).toContain('<link rel="canonical" href="https://novaemail.online/">');
-    expect(home.text).not.toContain("<script src");
+    // The only external script is our own support chat, served from the same origin.
+    expect(home.text.match(/<script src="[^"]*"/g)).toEqual(['<script src="/chat.js"']);
     const nonce = home.csp.match(/'nonce-([^']+)'/)?.[1];
     expect(nonce).toBeTruthy();
     expect(home.text).toContain(`<script nonce="${nonce}">`);
-    expect((await get("/pricing")).csp).toContain("script-src 'none'");
+    expect((await get("/pricing")).csp).toContain("script-src 'self';");
     for (const p of ["/pricing", "/email-marketing", "/mailchimp-alternative", "/resend-alternative", "/guides/spf-dkim-dmarc", "/pt/", "/terms"]) {
       const r = await get(p);
       expect(r.status, p).toBe(200);
