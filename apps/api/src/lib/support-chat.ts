@@ -20,7 +20,7 @@ function build() {
   DF = new Map();
   // Hidden comparison pages (they name other companies) are never used as chat sources.
   const rivalPage = new RegExp(RIVALS.source, "i");
-  DOCS = ALL.filter((p) => !rivalPage.test(`${p.path} ${p.title}`)).map((p) => {
+  DOCS = ALL.filter((p) => !/alternative|alternativa/i.test(p.path) && !rivalPage.test(`${p.path} ${p.title}`)).map((p) => {
     const text = `${p.h1}\n${p.tldr ?? ""}\n${p.lead}\n${strip(p.body)}${p.faq?.length ? `\nFAQ:\n${p.faq.map(([q, a]) => `Q: ${q}\nA: ${a}`).join("\n")}` : ""}`.replace(/\n{3,}/g, "\n\n");
     const tf = new Map<string, number>();
     // Title and summary count more than body text.
@@ -58,7 +58,7 @@ const FACTS = `NovaMail facts (always true):
 - NovaMail never allows bought, rented or scraped lists. Only opt-in contacts.`;
 
 export function systemPrompt(pt: boolean, docs: Doc[]) {
-  return `You are NovaMail's support assistant on the NovaMail website. Help visitors and customers understand and use NovaMail.
+  return `You are Ben, NovaMail's AI support assistant on the NovaMail website. If someone asks who you are, say you are Ben, NovaMail's AI assistant (not a human), and that a person answers at ${SUPPORT_EMAIL}. Help visitors and customers understand and use NovaMail.
 Rules:
 - Answer ONLY with information from FACTS and CONTEXT below. If the answer is not there, say you are not sure and tell them to e-mail ${SUPPORT_EMAIL}. Never invent prices, limits, features, integrations or dates.
 - Reply in ${pt ? "Brazilian Portuguese" : "the user's language (English by default)"}. Be short and plain: 2–6 sentences, or numbered steps for "how do I" questions.
@@ -76,7 +76,7 @@ ${docs.map((d) => `### ${d.title}\nURL: ${d.url}\n${d.text.slice(0, 1800)}`).joi
 export type ChatMsg = { role: "user" | "assistant"; content: string };
 
 // The chat never names other companies: names are removed from what the model reads and from what it writes.
-const RIVALS = /\b(beehiiv|substack|mailchimp|klaviyo|active ?campaign|convert ?kit|brevo|sendinblue|rd ?station|leadlovers|hubspot|constant ?contact|mailerlite|getresponse|aweber|moosend|omnisend|e-goi)\b/gi;
+const RIVALS = /\b(beehiiv|substack|mailchimp|klaviyo|active ?campaign|convert ?kit|brevo|sendinblue|rd ?station|leadlovers|hubspot|constant ?contact|mailerlite|mailgun|sendgrid|postmark|mailjet|kajabi|patreon|getresponse|aweber|moosend|omnisend|e-goi)\b/gi;
 export function scrubRivals(text: string, pt: boolean) {
   const n = RIVALS.source;
   const t = pt

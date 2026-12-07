@@ -98,7 +98,7 @@ describe("support chat never names other companies", () => {
     expect(scrubRivals("É melhor que o beehiiv? Saí do Mailchimp.", true)).toBe("É melhor que outra plataforma? Saí de outra plataforma.");
     expect(scrubRivals("Is it cheaper than the Klaviyo plan or ConvertKit?", false)).toBe("Is it cheaper than another platform plan or another platform?");
     for (const q of ["activecampaign alternative cheaper", "mailchimp alternative", "beehiiv vs novamail"]) {
-      for (const d of searchSite(q, false)) expect(d.url, q).not.toMatch(/alternative|beehiiv|mailchimp|activecampaign/i);
+      for (const d of searchSite(q, false)) expect(d.url, q).not.toMatch(/alternative|alternativa|beehiiv|mailchimp|activecampaign|mailgun/i);
     }
     const seen: any[] = [];
     const prevAI = (testEnv as any).AI;
@@ -108,6 +108,7 @@ describe("support chat never names other companies", () => {
       expect(r.body.reply).not.toMatch(/beehiiv/i);
       expect(JSON.stringify(seen[0].messages)).not.toMatch(/beehiiv/i);
       expect(seen[0].messages[0].content).toContain('"Saiba mais: <URL>"');
+      expect(seen[0].messages[0].content).toContain("You are Ben");
     } finally {
       (testEnv as any).AI = prevAI;
     }
