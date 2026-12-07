@@ -107,6 +107,7 @@ export const FOOTER_EN: [string, [string, string][]][] = [
     ["/pricing", "Pricing & calculator"],
   ]],
   ["Compare", [
+    ["/beehiiv-alternative", "beehiiv alternative"],
     ["/activecampaign-alternative", "ActiveCampaign alternative"],
     ["/klaviyo-alternative", "Klaviyo alternative"],
     ["/mailchimp-alternative", "Mailchimp alternative"],
@@ -154,6 +155,7 @@ export const FOOTER_PT: [string, [string, string][]][] = [
     [STATUS, "Status ao vivo"],
   ]],
   ["Comparar", [
+    ["/pt/alternativa-beehiiv", "Alternativa à beehiiv"],
     ["/pt/alternativa-rd-station", "Alternativa ao RD Station"],
     ["/pt/alternativa-activecampaign", "Alternativa ao ActiveCampaign"],
     ["/pt/alternativa-mailchimp", "Alternativa ao Mailchimp"],

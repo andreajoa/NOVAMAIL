@@ -65,6 +65,7 @@ export const LONGTAIL_EN: Page[] = [
       ["/brevo-alternative", "NovaMail vs Brevo", "CRM, email, SMS & WhatsApp via your own Twilio/Meta account at carrier cost — zero message-credit markups."],
       ["/mailerlite-alternative", "NovaMail vs MailerLite", "All automation triggers, AI funnel builder, sales pipeline and transactional API included from $12/month."],
       ["/constant-contact-alternative", "NovaMail vs Constant Contact", "Modern editor, 1-click DNS setup, visual automations and up to 80% lower monthly cost."],
+      ["/beehiiv-alternative", "NovaMail vs beehiiv", "Paid subscriptions, Boosts, sponsorships, podcast and community with 0% fees on your own Stripe and unlimited subscribers."],
       ["/convertkit-alternative", "NovaMail vs Kit (ConvertKit)", "Creator newsletters, lead magnets, tag conditions and digital product webhooks without subscriber-count penalties."],
       ["/hubspot-email-alternative", "NovaMail vs HubSpot Marketing", "Contact scoring, Kanban deal pipeline, page-visit triggers and campaigns without $800/mo enterprise contracts."],
       ["/resend-alternative", "NovaMail vs Resend", "Drop-in Resend SDK compatibility plus visual campaigns, funnels and CRM on the exact same plan."],
