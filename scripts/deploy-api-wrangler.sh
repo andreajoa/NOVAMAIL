@@ -21,6 +21,8 @@ c = pathlib.Path(sys.argv[1])
 print(json.dumps({
   "ENCRYPTION_KEY": (c / "encryption-key").read_text().strip(),
   "OWNER_TOKEN": (c / "owner-token").read_text().strip(),
+  # Owner /dashboard password: only its PBKDF2 hash goes to the Worker (plain text stays in ~/.config/novamail/dashboard-senha, 600).
+  **({"DASHBOARD_PASSWORD_HASH": (lambda pw, salt: "pbkdf2$100000$%s$%s" % (__import__("base64").b64encode(salt).decode(), __import__("base64").b64encode(__import__("hashlib").pbkdf2_hmac("sha256", pw.encode(), salt, 100000)).decode()))((c / "dashboard-senha").read_text().strip(), __import__("os").urandom(16))} if (c / "dashboard-senha").exists() else {}),
   **({"POSTAL_ADMIN_TOKEN": sys.argv[2].strip()} if sys.argv[2].strip() else {}),
   "POSTAL_WEBHOOK_PUBLIC_KEY": (c / "signing.pub").read_text(),
   # Stripe publishable key (public by design) for the embedded Checkout.
