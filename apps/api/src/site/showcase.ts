@@ -4,6 +4,7 @@
 // - planTable(): "Compare plans" table built from lib/plans (every feature on every plan; limits differ).
 // No competitor is named anywhere in these blocks.
 import { PLANS } from "../lib/plans";
+import { SI } from "./integration-logos";
 
 type L = "en" | "pt";
 const e = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -200,17 +201,31 @@ export const PLAN_CSS = `
 
 // ---------- integrations: two rows of app tiles, top row drifts left, bottom row drifts right ----------
 // Only integrations that exist in the code (routes/commerce, integrations, messaging, domains, podcast feeds).
-type Tile = [name: string, mark: string, bg: string, fg?: string];
+// Each tile shows the real brand mark (Simple Icons, CC0) in its brand colour on a dark tile.
+// Brands without a Simple Icons mark get their wordmark in brand colour; CSV and webhooks get a drawn glyph.
+type Mark = { si: string; color?: string } | { word: string; color: string; size?: number } | { svg: string; color: string };
+type Tile = [name: string, mark: Mark];
+const CSV_SVG = '<path d="M5 2h10l5 5v15H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15 2v5h5M8 11h9M8 14.5h9M8 18h9M11.5 11v7" fill="none" stroke="currentColor" stroke-width="1.6"/>';
+const HOOK_SVG = '<path d="M8.5 4.5 3.5 12l5 7.5M15.5 4.5l5 7.5-5 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>';
 const ROW1: Tile[] = [
-  ["Shopify", "S", "#95BF47"], ["WooCommerce", "Woo", "#7F54B3"], ["Hotmart", "H", "#F04E23"], ["Kiwify", "K", "#1FB46B"],
-  ["Stripe", "S", "#635BFF"], ["Zapier", "Z", "#FF4F00"], ["Make", "M", "#6D00CC"], ["n8n", "n8n", "#EA4B71"],
-  ["WhatsApp", "W", "#25D366"], ["Twilio SMS", "T", "#F22F46"], ["RSS", "RSS", "#F26522"], ["CSV import", "CSV", "#1D6F42"],
+  ["Shopify", { si: "shopify", color: "#95BF47" }], ["WooCommerce", { word: "woo", color: "#A46BD6", size: 20 }],
+  ["Hotmart", { word: "hotmart", color: "#F04E23", size: 13 }], ["Kiwify", { word: "kiwify", color: "#22C55E", size: 14 }],
+  ["Stripe", { si: "stripe", color: "#7A73FF" }], ["Zapier", { si: "zapier" }], ["Make", { si: "make", color: "#A64DFF" }], ["n8n", { si: "n8n" }],
+  ["WhatsApp", { si: "whatsapp" }], ["Twilio SMS", { si: "twilio" }], ["RSS", { si: "rss" }], ["CSV import", { svg: CSV_SVG, color: "#21A366" }],
 ];
 const ROW2: Tile[] = [
-  ["Cloudflare", "CF", "#F38020"], ["GoDaddy", "GD", "#1BDBDB", "#0E1116"], ["Hostinger", "H", "#673DE6"], ["DigitalOcean", "DO", "#0080FF"],
-  ["Porkbun", "P", "#EF7878"], ["Registro.br", ".br", "#0B8A3A"], ["Apple Podcasts", "", "#9933CC"], ["Spotify", "♫", "#1DB954"],
-  ["YouTube Music", "▶", "#FF0000"], ["Amazon Music", "a", "#25D1DA", "#0E1116"], ["Claude (MCP)", "✳", "#D97757"], ["Webhooks & API", "{ }", "#7D93FF", "#0E1116"],
+  ["Cloudflare", { si: "cloudflare" }], ["GoDaddy", { si: "godaddy" }], ["Hostinger", { si: "hostinger", color: "#7B57F0" }], ["DigitalOcean", { si: "digitalocean" }],
+  ["Porkbun", { si: "porkbun" }], ["Registro.br", { word: ".br", color: "#22B455", size: 21 }], ["Apple Podcasts", { si: "applepodcasts", color: "#B150E2" }], ["Spotify", { si: "spotify" }],
+  ["YouTube Music", { si: "youtubemusic" }], ["Amazon Music", { si: "amazonmusic" }], ["Claude (MCP)", { si: "claude" }], ["Webhooks & API", { svg: HOOK_SVG, color: "#7D93FF" }],
 ];
+function markHtml(m: Mark): string {
+  if ("si" in m) {
+    const icon = SI[m.si]!;
+    return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="${m.color ?? icon.hex}"><path d="${icon.path}"/></svg>`;
+  }
+  if ("svg" in m) return `<svg viewBox="0 0 24 24" aria-hidden="true" style="color:${m.color}">${m.svg}</svg>`;
+  return `<em style="color:${m.color};font-size:${m.size ?? 16}px">${e(m.word)}</em>`;
+}
 const INTEG = {
   en: { h: "Powerful integrations.", p: "Your store, payments, automations, domain and podcast apps connect in a few clicks.", cta: "Get started →" },
   pt: { h: "Integrações poderosas.", p: "Sua loja, pagamentos, automações, domínio e apps de podcast se conectam em poucos cliques.", cta: "Começar agora →" },
@@ -220,7 +235,7 @@ export function integrations(l: L) {
   const t = INTEG[l];
   const tiles = (row: Tile[], hidden: boolean) =>
     `<div class="ig-set"${hidden ? ' aria-hidden="true"' : ""}>${row
-      .map(([n, m, bg, fg]) => `<span class="ig-t" title="${e(n)}"><i style="background:${bg};color:${fg ?? "#fff"}">${e(m || n[0]!)}</i><b>${e(n)}</b></span>`)
+      .map(([n, m]) => `<span class="ig-t" title="${e(n)}"><i>${markHtml(m)}</i></span>`)
       .join("")}</div>`;
   const row = (r: Tile[], cls: string) => `<div class="ig-row ${cls}"><div class="ig-track">${tiles(r, false)}${tiles(r, true)}</div></div>`;
   return `<section class="ig" aria-label="${e(t.h)}"><div class="ig-head"><div><h2>${e(t.h)}</h2><p>${e(t.p)}</p></div><a class="ig-cta" href="/login">${e(t.cta)}</a></div>
@@ -239,8 +254,10 @@ export const INTEG_CSS = `
 .ig-row{width:100vw;margin:0 calc(50% - 50vw);overflow:hidden;padding:7px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
 .ig-track{display:flex;width:max-content}
 .ig-set{display:flex;gap:14px;padding-right:14px;flex:none}
-.ig-t{display:grid;justify-items:center;gap:8px;width:92px}
-.ig-t i{display:grid;place-items:center;width:64px;height:64px;border-radius:16px;font:800 20px/1 ui-sans-serif,system-ui,sans-serif;font-style:normal;letter-spacing:-.02em;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 10px 24px -12px rgba(0,0,0,.6);outline:6px solid #161A21;outline-offset:0;border:1px solid #262C36}
-.ig-t b{font-size:12px;font-weight:600;color:var(--mut);white-space:nowrap}
+.ig-t{display:block;flex:none}
+.ig-t i{display:grid;place-items:center;width:64px;height:64px;border-radius:12px;background:#0B0D12;border:1px solid #2A303B;font-style:normal;transition:border-color .2s}
+.ig-t:hover i{border-color:#4A5262}
+.ig-t svg{width:34px;height:34px;display:block}
+.ig-t em{font:800 16px/1 ui-sans-serif,system-ui,sans-serif;font-style:normal;letter-spacing:-.03em}
 @media(prefers-reduced-motion:no-preference){.ig-row.l .ig-track{animation:iggo 42s linear infinite}.ig-row.r .ig-track{animation:iggo 46s linear infinite reverse}.ig-row:hover .ig-track{animation-play-state:paused}@keyframes iggo{to{transform:translateX(-50%)}}}
 `;
