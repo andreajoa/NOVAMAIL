@@ -47,3 +47,20 @@ describe("account contact e-mail", () => {
     expect((await call("/me", { method: "PATCH", token: k.body.token, json: { email: "x@example.com" } })).status).toBe(403);
   });
 });
+
+describe("owner support session", () => {
+  it("opens the dashboard of an account nobody has signed into yet, and its owner can invite an admin", async () => {
+    const r = await call("/admin/accounts", { method: "POST", token: "test-owner-token", json: { name: "Brand API-only", email: `brand${Math.random()}@example.com`, plan: "internal" } });
+    expect(r.status).toBe(201);
+    const s = await call(`/admin/accounts/${r.body.id}/session`, { method: "POST", token: "test-owner-token" });
+    const headers = { cookie: s.body.cookie, "x-novamail-client": "dashboard" };
+    const team = await call("/team", { headers });
+    expect(team.status).toBe(200);
+    expect(team.body.role).toBe("owner");
+    const inv = await call("/team/invites", { method: "POST", headers, json: { email: "boss@example.com", role: "admin" } });
+    expect(inv.status).toBe(201);
+    // A second session reuses the same user and membership.
+    const again = await call(`/admin/accounts/${r.body.id}/session`, { method: "POST", token: "test-owner-token" });
+    expect((await call("/team", { headers: { cookie: again.body.cookie } })).body.members).toHaveLength(1);
+  });
+});
