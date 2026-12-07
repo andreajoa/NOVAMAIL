@@ -11,6 +11,7 @@ import { recommendationsFor } from "./growth-public";
 import { hit } from "./forms";
 import { audienceStats, AD_LIMITS, addDays, kitStrings, openSlots, pct, recordAdPayment, reportUrl, slotPrice, sponsorSettings, takenDates, today, type BookingRow } from "../lib/ads";
 import { downloadUrl, liveProducts, recordSessionById, tipSettings, type ProductRow } from "../lib/shop";
+import { enclosureUrl, episodeUrl, feedToken, feedUrl, fmtDuration, isoDuration, liveEpisodes, livePodcast, notesHtml, podcastFor, podcastRss, readFeedToken, showInfo, type EpisodeRow } from "../lib/podcast";
 import { activeSubFor, applySubscription, creatorCall, liveTiers, money, payoutAccount, portalConfig, READER_COOKIE, readerFromCookie, readerToken, readReaderToken, SESSION_TTL, type PaidSubRow, type TierRow } from "../lib/monetize";
 
 type Pub = PublicationRow & { plan: string; account_status: string };
@@ -35,12 +36,19 @@ const S = {
 } as const;
 
 /** Extra menu entries per request (shop / tip), so every page of the site shows them without threading flags. */
-const NAV_EXTRA = new WeakMap<object, { shop: boolean; tip: boolean; sponsor?: boolean }>();
+const NAV_EXTRA = new WeakMap<object, { shop: boolean; tip: boolean; sponsor?: boolean; podcast?: boolean }>();
 
 const M = {
   en: { upgrade: "Upgrade", plans: "Choose your plan", plansLead: "Support this newsletter and read every edition.", month: "month", year: "year", monthly: "Monthly", yearly: "Yearly", save: (n: number) => `save ${n}%`, trial: (n: number) => `${n}-day free trial`, choose: "Subscribe", paid: "Paid", lockedTitle: "This post is for paid subscribers", lockedText: "Subscribe to read the rest and every paid edition.", seePlans: "See the plans", have: "Already a paid subscriber?", signIn: "Sign in", loginTitle: "Sign in", loginLead: "Type the e-mail you used to subscribe. We'll send you a sign-in link.", sendLink: "Send me the link", account: "My subscription", signedAs: "Signed in as", manage: "Manage subscription (card, plan, cancel)", signOut: "Sign out", noSub: "No paid subscription for this e-mail.", renews: "Renews on", ends: "Ends on", trialEnds: "Free trial until", status: { trialing: "Free trial", active: "Active", past_due: "Payment pending", canceled: "Canceled", unpaid: "Unpaid", incomplete: "Incomplete", incomplete_expired: "Expired", paused: "Paused" } as Record<string, string>, welcome: "Welcome aboard!", welcomeText: "Your subscription is active. Paid posts open on this device; on another device, use “Sign in” with the same e-mail.", processing: "Payment received — we're finishing it", processingText: "It takes a few seconds. Refresh this page in a moment.", coupon: (c: string, off: string) => `Coupon ${c}: ${off} off`, unavailable: "Subscriptions are not available right now. Please try again later.", linkExpired: "This sign-in link has expired or was already used. Ask for a new one.", readPost: "Read the post" },
   "pt-BR": { upgrade: "Assinar", plans: "Escolha seu plano", plansLead: "Apoie esta newsletter e leia todas as edições.", month: "mês", year: "ano", monthly: "Mensal", yearly: "Anual", save: (n: number) => `economize ${n}%`, trial: (n: number) => `${n} dias grátis`, choose: "Assinar", paid: "Pago", lockedTitle: "Este post é para assinantes pagos", lockedText: "Assine para ler o resto e todas as edições pagas.", seePlans: "Ver os planos", have: "Já é assinante pago?", signIn: "Entrar", loginTitle: "Entrar", loginLead: "Digite o e-mail que você usou para assinar. Vamos mandar um link de acesso.", sendLink: "Enviar o link", account: "Minha assinatura", signedAs: "Conectado como", manage: "Gerenciar assinatura (cartão, plano, cancelar)", signOut: "Sair", noSub: "Nenhuma assinatura paga neste e-mail.", renews: "Renova em", ends: "Termina em", trialEnds: "Teste grátis até", status: { trialing: "Teste grátis", active: "Ativa", past_due: "Pagamento pendente", canceled: "Cancelada", unpaid: "Não paga", incomplete: "Incompleta", incomplete_expired: "Expirada", paused: "Pausada" } as Record<string, string>, welcome: "Boas-vindas!", welcomeText: "Sua assinatura está ativa. Os posts pagos já abrem neste aparelho; em outro, use “Entrar” com o mesmo e-mail.", processing: "Pagamento recebido — estamos finalizando", processingText: "Leva alguns segundos. Atualize esta página daqui a pouco.", coupon: (c: string, off: string) => `Cupom ${c}: ${off} de desconto`, unavailable: "As assinaturas não estão disponíveis agora. Tente de novo mais tarde.", linkExpired: "Este link de acesso expirou ou já foi usado. Peça um novo.", readPost: "Ler o post" },
   es: { upgrade: "Suscribirme", plans: "Elige tu plan", plansLead: "Apoya este boletín y lee todas las ediciones.", month: "mes", year: "año", monthly: "Mensual", yearly: "Anual", save: (n: number) => `ahorra ${n}%`, trial: (n: number) => `${n} días gratis`, choose: "Suscribirme", paid: "De pago", lockedTitle: "Este post es para suscriptores de pago", lockedText: "Suscríbete para leer el resto y todas las ediciones de pago.", seePlans: "Ver los planes", have: "¿Ya tienes suscripción de pago?", signIn: "Entrar", loginTitle: "Entrar", loginLead: "Escribe el correo con el que te suscribiste. Te enviaremos un enlace de acceso.", sendLink: "Enviar el enlace", account: "Mi suscripción", signedAs: "Conectado como", manage: "Gestionar suscripción (tarjeta, plan, cancelar)", signOut: "Salir", noSub: "No hay suscripción de pago con este correo.", renews: "Se renueva el", ends: "Termina el", trialEnds: "Prueba gratis hasta", status: { trialing: "Prueba gratis", active: "Activa", past_due: "Pago pendiente", canceled: "Cancelada", unpaid: "Impaga", incomplete: "Incompleta", incomplete_expired: "Expirada", paused: "Pausada" } as Record<string, string>, welcome: "¡Bienvenido!", welcomeText: "Tu suscripción está activa. Los posts de pago ya se abren en este dispositivo; en otro, usa “Entrar” con el mismo correo.", processing: "Pago recibido: lo estamos terminando", processingText: "Tarda unos segundos. Actualiza esta página en un momento.", coupon: (c: string, off: string) => `Cupón ${c}: ${off} de descuento`, unavailable: "Las suscripciones no están disponibles ahora. Inténtalo más tarde.", linkExpired: "Este enlace de acceso expiró o ya se usó. Pide uno nuevo.", readPost: "Leer el post" },
+} as const;
+
+/** Podcast (phase 6a). */
+const P = {
+  en: { podcast: "Podcast", lead: (n: string) => `Episodes of ${n}. Listen here or in your favourite podcast app.`, listenOn: "Listen on", rss: "RSS feed", empty: "No episodes yet.", episode: "Episode", season: "S", trailer: "Trailer", bonus: "Bonus", lockedTitle: "This episode is for paid subscribers", lockedText: "Subscribe to listen to this episode and every paid one, here and in your podcast app.", notes: "Show notes", more: "More episodes", all: "All episodes", privateTitle: "Your private podcast feed", privateLead: "Add this link to your podcast app to hear the paid episodes there too. Don't share it: it's tied to your subscription.", apple: "Open in Apple Podcasts", copy: "Other apps (Overcast, Pocket Casts, Castro…): copy the link and use “Add by URL”.", reset: "Create a new link (the old one stops working)", resetDone: "New link created. Replace the old one in your podcast app." },
+  "pt-BR": { podcast: "Podcast", lead: (n: string) => `Episódios de ${n}. Ouça aqui ou no seu app de podcast preferido.`, listenOn: "Ouça no", rss: "Feed RSS", empty: "Nenhum episódio ainda.", episode: "Episódio", season: "T", trailer: "Trailer", bonus: "Bônus", lockedTitle: "Este episódio é para assinantes pagos", lockedText: "Assine para ouvir este episódio e todos os pagos, aqui e no seu app de podcast.", notes: "Notas do episódio", more: "Mais episódios", all: "Todos os episódios", privateTitle: "Seu feed privado do podcast", privateLead: "Adicione este link ao seu app de podcast para ouvir os episódios pagos também lá. Não compartilhe: ele está ligado à sua assinatura.", apple: "Abrir no Apple Podcasts", copy: "Outros apps (Overcast, Pocket Casts, Castro…): copie o link e use “Adicionar por URL”.", reset: "Criar um link novo (o antigo para de funcionar)", resetDone: "Link novo criado. Troque o antigo no seu app de podcast." },
+  es: { podcast: "Podcast", lead: (n: string) => `Episodios de ${n}. Escucha aquí o en tu app de podcasts favorita.`, listenOn: "Escucha en", rss: "Feed RSS", empty: "Aún no hay episodios.", episode: "Episodio", season: "T", trailer: "Tráiler", bonus: "Extra", lockedTitle: "Este episodio es para suscriptores de pago", lockedText: "Suscríbete para escuchar este episodio y todos los de pago, aquí y en tu app de podcasts.", notes: "Notas del episodio", more: "Más episodios", all: "Todos los episodios", privateTitle: "Tu feed privado del podcast", privateLead: "Añade este enlace a tu app de podcasts para escuchar también allí los episodios de pago. No lo compartas: está ligado a tu suscripción.", apple: "Abrir en Apple Podcasts", copy: "Otras apps (Overcast, Pocket Casts, Castro…): copia el enlace y usa “Añadir por URL”.", reset: "Crear un enlace nuevo (el anterior deja de funcionar)", resetDone: "Enlace nuevo creado. Cambia el anterior en tu app de podcasts." },
 } as const;
 
 /** The first blocks of a paid post, shown to everyone (search engines included) before the paywall. */
@@ -109,6 +117,7 @@ function shell(o: { pub: Pub; base: string; lang: Lang; title: string; descripti
     ...o.pages.map((p) => `<a href="${esc(o.base)}/${esc(p.slug)}">${esc(p.title)}</a>`),
     ...(links.length ? [`<a href="${esc(o.base)}/links">${t.links}</a>`] : []),
     ...(o.recs ? [`<a href="${esc(o.base)}/recommendations">${t.recs}</a>`] : []),
+    ...(NAV_EXTRA.get(o.pub)?.podcast ? [`<a href="${esc(o.base)}/podcast">${P[o.lang].podcast}</a>`] : []),
     ...(NAV_EXTRA.get(o.pub)?.shop ? [`<a href="${esc(o.base)}/shop">${S[o.lang].shop}</a>`] : []),
     ...(NAV_EXTRA.get(o.pub)?.tip ? [`<a href="${esc(o.base)}/tip">${S[o.lang].tip}</a>`] : []),
     ...(o.reader ? [`<a href="${esc(o.base)}/account">${M[o.lang].account}</a>`] : o.paid ? [`<a href="${esc(o.base)}/upgrade" style="color:var(--acc);font-weight:650">${M[o.lang].upgrade}</a>`] : []),
@@ -143,7 +152,7 @@ function headers(env: Env, extra: Record<string, string> = {}) {
   const formOrigin = new URL(env.PUBLIC_URL).origin;
   return {
     "content-type": "text/html; charset=utf-8",
-    "content-security-policy": `default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:; form-action 'self' ${formOrigin}; base-uri 'none'; frame-ancestors 'none'`,
+    "content-security-policy": `default-src 'none'; img-src https: data:; media-src https:; style-src 'unsafe-inline'; font-src https: data:; form-action 'self' ${formOrigin}; base-uri 'none'; frame-ancestors 'none'`,
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
     "cache-control": "public, max-age=60, s-maxage=120",
@@ -202,7 +211,8 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
   const tipOn = !!tips?.enabled;
   const spons = sellOn ? await sponsorSettings(env, pub.id) : null;
   const sponsorOn = openSlots(spons).length > 0;
-  NAV_EXTRA.set(pub, { shop: products.length > 0, tip: tipOn, sponsor: sponsorOn });
+  const pod = await livePodcast(env, pub.id);
+  NAV_EXTRA.set(pub, { shop: products.length > 0, tip: tipOn, sponsor: sponsorOn, podcast: !!pod });
   const reader = await readReaderToken(env, readerFromCookie(req), pub.id, "session");
   const m = M[lang];
   const invited = ref ? `<p class="invited" style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--soft);font-weight:600">🎁 ${esc(t.invited)}</p>` : "";
@@ -229,6 +239,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     if (products.length) urls.push(`<url><loc>${xml(root)}/shop</loc></url>`, ...products.map((p) => `<url><loc>${xml(root)}/shop/${xml(p.id)}</loc><lastmod>${new Date(p.updated_at).toISOString()}</lastmod></url>`));
     if (tipOn) urls.push(`<url><loc>${xml(root)}/tip</loc></url>`);
     if (sponsorOn) urls.push(`<url><loc>${xml(root)}/sponsor</loc></url>`);
+    if (pod) urls.push(`<url><loc>${xml(root)}/podcast</loc></url>`, ...(await liveEpisodes(env, pub.id, { limit: 1000 })).map((e) => `<url><loc>${xml(episodeUrl(env, pub, e))}</loc><lastmod>${new Date(Math.max(e.updated_at, e.published_at ?? 0)).toISOString()}</lastmod></url>`));
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" } });
   }
 
@@ -302,6 +313,68 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
       .join("");
     const body = `<section class="hero"><h1>${esc(t.recs)}</h1><p>${esc(t.recsLead)}</p></section><div class="list">${cards}</div>`;
     return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${t.recs} · ${pub.name}`, description: `${t.recsLead} ${pub.name}`.slice(0, 160), canonical: `${root}/recommendations`, body }), { headers: headers(env) });
+  }
+
+  // ---------------------------------------------------------------- podcast (phase 6a)
+  if (path === "/podcast.xml" || path === "/podcast" || path.startsWith("/podcast/")) {
+    const pz = P[lang];
+    const xmlHeaders = (cache: string) => ({ "content-type": "application/rss+xml; charset=utf-8", "cache-control": cache, "x-content-type-options": "nosniff" });
+    if (path === "/podcast.xml") {
+      const all = await podcastFor(env, pub.id);
+      if (!all?.enabled) return notFound(env, pub, base, lang, pages);
+      return new Response(podcastRss(env, pub, all, await liveEpisodes(env, pub.id, { freeOnly: true })), { headers: xmlHeaders("public, max-age=300") });
+    }
+    const feedMatch = path.match(/^\/podcast\/feed\/(pf_[A-Za-z0-9_-]{20,40})\.xml$/);
+    if (feedMatch) {
+      const all = await podcastFor(env, pub.id);
+      const f = await readFeedToken(env, feedMatch[1]!);
+      if (!all?.enabled || !f || f.publication_id !== pub.id) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+      // Paid episodes only while the subscription is active; free ones stay so the feed never breaks.
+      const paidOk = !!(await activeSubFor(env, pub.id, f.email));
+      if (!f.last_used_at || now - f.last_used_at > 3_600_000) await env.DB.prepare("UPDATE podcast_feeds SET last_used_at = ? WHERE token = ?").bind(now, f.token).run();
+      return new Response(podcastRss(env, pub, all, await liveEpisodes(env, pub.id, { freeOnly: !paidOk }), { token: f.token, email: f.email }), { headers: { ...xmlHeaders("private, no-store"), "x-robots-tag": "noindex" } });
+    }
+    if (!pod) return notFound(env, pub, base, lang, pages);
+    const show = showInfo(pub, pod);
+    const subbed = !!reader && !!(await activeSubFor(env, pub.id, reader));
+    const token = subbed ? await feedToken(env, pub.id, reader!) : null;
+    const player = (e: EpisodeRow) => (e.access === "paid" && !token ? "" : `<audio controls preload="none" src="${esc(enclosureUrl(env, e, e.access === "paid" ? token : null))}" style="width:100%;margin:10px 0 0"></audio>`);
+    const meta = (e: EpisodeRow) => [e.episode_type === "trailer" ? pz.trailer : e.episode_type === "bonus" ? pz.bonus : e.number ? `${e.season ? `${pz.season}${e.season} · ` : ""}${pz.episode} ${e.number}` : "", fmtDuration(e.duration), fmtDate(e.published_at, lang)].filter(Boolean).join(" · ");
+    const lock = (e: EpisodeRow) => (e.access === "paid" ? `<span style="font-size:12px;vertical-align:middle;border:1px solid var(--acc);color:var(--acc);border-radius:99px;padding:1px 8px;margin-right:6px">🔒 ${esc(m.paid)}</span>` : "");
+    const series = { "@type": "PodcastSeries", name: show.title, url: `${root}/podcast`, webFeed: feedUrl(env, pub), ...(show.cover ? { image: show.cover } : {}) };
+    if (path === "/podcast") {
+      const eps = await liveEpisodes(env, pub.id);
+      const links = JSON.parse(pod.links || "{}") as Record<string, string>;
+      const names: Record<string, string> = { apple: "Apple Podcasts", spotify: "Spotify", youtube: "YouTube Music", amazon: "Amazon Music" };
+      const chips = [...Object.entries(names).filter(([k]) => links[k]).map(([k, n]) => `<a href="${esc(links[k])}" rel="noopener">${esc(n)}</a>`), `<a href="${esc(feedUrl(env, pub))}">${esc(pz.rss)}</a>`].join("");
+      const items = eps
+        .map((e) => `<div class="item" style="grid-template-columns:1fr"><div><a href="${esc(base)}/podcast/${esc(e.slug)}" style="text-decoration:none"><h3>${lock(e)}${esc(e.title)}</h3></a><small>${esc(meta(e))}</small>${e.summary ? `<p style="margin-top:6px">${esc(e.summary)}</p>` : ""}${player(e)}</div></div>`)
+        .join("");
+      const body = `<section class="hero" style="padding-bottom:14px">${show.cover ? `<img src="${esc(show.cover)}" alt="" style="width:180px;height:180px;border-radius:22px;object-fit:cover;margin-bottom:18px">` : ""}<h1>${esc(show.title)}</h1><p>${esc(show.description.slice(0, 400))}</p><div class="share" style="justify-content:center"><span>${esc(pz.listenOn)}:</span>${chips}</div></section>${eps.length ? `<div class="list">${items}</div>` : `<p style="color:var(--mut)">${esc(pz.empty)}</p>`}`;
+      const jsonld = [{ "@context": "https://schema.org", ...series, description: show.description, author: { "@type": "Person", name: show.author }, inLanguage: lang }];
+      return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${show.title} · ${pz.podcast}`, description: pz.lead(pub.name).slice(0, 160), canonical: `${root}/podcast`, image: show.cover, jsonld, body }), { headers: headers(env, subbed ? { "cache-control": "private, no-store" } : {}) });
+    }
+    const epMatch = path.match(/^\/podcast\/([a-z0-9-]{1,80})$/);
+    const e = epMatch ? await env.DB.prepare("SELECT * FROM episodes WHERE publication_id = ? AND slug = ? AND status = 'published' AND published_at <= ? AND (audio_key IS NOT NULL OR audio_url IS NOT NULL)").bind(pub.id, epMatch[1], now).first<EpisodeRow>() : null;
+    if (!e) return notFound(env, pub, base, lang, pages);
+    const url2 = episodeUrl(env, pub, e);
+    const locked = e.access === "paid" && !token;
+    const wall = `<div class="box paywall"><h2>🔒 ${esc(pz.lockedTitle)}</h2><p>${esc(pz.lockedText)}</p>${paidOn ? `<a class="btn" href="${esc(base)}/upgrade">${esc(m.seePlans)}</a>` : ""}<p style="margin:14px 0 0;font-size:15px">${esc(m.have)} <a href="${esc(base)}/login?next=${esc(encodeURIComponent(`/podcast/${e.slug}`))}">${esc(m.signIn)}</a></p></div>`;
+    const cover = e.cover_url || show.cover;
+    const others = (await liveEpisodes(env, pub.id, { limit: 4 })).filter((x) => x.id !== e.id).slice(0, 3);
+    const more = others.length ? `<h2 class="sec">${esc(pz.more)}</h2><div class="list">${others.map((x) => `<a class="item" href="${esc(base)}/podcast/${esc(x.slug)}"><div><h3>${lock(x)}${esc(x.title)}</h3><small>${esc(meta(x))}</small></div></a>`).join("")}</div><p><a href="${esc(base)}/podcast">${esc(pz.all)} →</a></p>` : "";
+    const subBox = pub.form_id ? `<div class="box"><h2>${esc(pub.name)}</h2>${pub.tagline ? `<p>${esc(pub.tagline)}</p>` : ""}${subscribeForm(env, pub, lang, ref)}</div>` : "";
+    const shareUrl = encodeURIComponent(url2);
+    const shareText = encodeURIComponent(e.title);
+    const share = `<div class="share"><span>${t.share}:</span><a href="https://wa.me/?text=${shareText}%20${shareUrl}" rel="noopener">WhatsApp</a><a href="https://x.com/intent/post?url=${shareUrl}&text=${shareText}" rel="noopener">X</a><a href="https://www.facebook.com/sharer/sharer.php?u=${shareUrl}" rel="noopener">Facebook</a><a href="https://www.linkedin.com/sharing/share-offsite/?url=${shareUrl}" rel="noopener">LinkedIn</a></div>`;
+    const notes = notesHtml(e.notes);
+    const body = `<article><header>${cover ? `<img src="${esc(cover)}" alt="" style="width:160px;height:160px;border-radius:20px;object-fit:cover">` : ""}<div class="meta" style="margin-bottom:8px">🎧 <a href="${esc(base)}/podcast">${esc(show.title)}</a> · ${esc(meta(e))}</div><h1>${lock(e)}${esc(e.title)}</h1>${e.summary ? `<p class="sub">${esc(e.summary)}</p>` : ""}</header>${locked ? wall : player(e)}${notes ? `<h2 class="sec">${esc(pz.notes)}</h2><div class="content">${notes}</div>` : ""}</article>${share}${subBox}${more}`;
+    const description = (e.summary || e.notes || show.description).replace(/\s+/g, " ").slice(0, 170);
+    const jsonld = [
+      { "@context": "https://schema.org", "@type": "PodcastEpisode", name: e.title, description, url: url2, datePublished: new Date(e.published_at!).toISOString(), inLanguage: lang, ...(e.number ? { episodeNumber: e.number } : {}), ...(isoDuration(e.duration) ? { timeRequired: isoDuration(e.duration) } : {}), ...(cover ? { image: cover } : {}), ...(e.access === "paid" ? { isAccessibleForFree: false } : { associatedMedia: { "@type": "MediaObject", contentUrl: enclosureUrl(env, e), encodingFormat: e.audio_type ?? "audio/mpeg" } }), partOfSeries: series },
+      { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: pub.name, item: `${root}/` }, { "@type": "ListItem", position: 2, name: pz.podcast, item: `${root}/podcast` }, { "@type": "ListItem", position: 3, name: e.title, item: url2 }] },
+    ];
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${e.title} · ${show.title}`.slice(0, 120), description, canonical: url2, image: cover, type: "article", jsonld, body }), { headers: headers(env, e.access === "paid" || subbed ? { "cache-control": "private, no-store" } : {}) });
   }
 
   // ----- paid newsletter: plans, checkout, welcome, reader sign-in and account -----
@@ -427,7 +500,14 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
         return `<div style="border:1px solid var(--line);border-radius:14px;padding:16px;margin:10px 0"><b>${esc(x.tier_name ?? pub.name)}</b> · ${esc(m.status[x.status] ?? x.status)}<div style="color:var(--mut);font-size:15px">${esc(money(x.amount_cents, x.currency ?? "usd", lang))}/${esc(x.interval === "year" ? m.year : m.month)}${when ? ` · ${esc(when)}` : ""}</div></div>`;
       })
       .join("");
-    const body = `<section class="hero" style="padding-bottom:6px"><h1>${esc(m.account)}</h1><p>${esc(m.signedAs)} <b>${esc(reader)}</b></p></section>${rows || `<p style="text-align:center;color:var(--mut)">${esc(m.noSub)}</p>`}<p style="text-align:center">${subs.results.some((x) => x.stripe_customer) ? `<a class="btn" href="${esc(base)}/account/portal" rel="nofollow">${esc(m.manage)}</a> ` : paidOn ? `<a class="btn" href="${esc(base)}/upgrade">${esc(m.seePlans)}</a> ` : ""}</p><p style="text-align:center"><a href="${esc(base)}/logout">${esc(m.signOut)}</a></p>`;
+    let podBlock = "";
+    if (pod && (await activeSubFor(env, pub.id, reader))) {
+      const pz = P[lang];
+      const feed = feedUrl(env, pub, await feedToken(env, pub.id, reader));
+      const act = await readerToken(env, { p: pub.id, e: reader, k: "action" }, 3_600_000);
+      podBlock = `<div id="podcast" class="box" style="text-align:left"><h2>🎧 ${esc(pz.privateTitle)}</h2><p>${esc(pz.privateLead)}</p>${url.searchParams.get("feed") === "new" ? `<p style="font-weight:650;color:var(--acc)">✓ ${esc(pz.resetDone)}</p>` : ""}<input readonly value="${esc(feed)}" aria-label="${esc(pz.privateTitle)}" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:14px;background:var(--bg);color:inherit"><p style="margin:14px 0 6px"><a class="btn" href="podcast://${esc(feed.replace(/^https:\/\//, ""))}">${esc(pz.apple)}</a></p><p style="font-size:14px">${esc(pz.copy)}</p><form method="post" action="${esc(env.PUBLIC_URL.replace(/\/$/, ""))}/g/pod-feed/reset/${esc(pub.id)}" style="margin:0"><input type="hidden" name="t" value="${esc(act)}"><button type="submit" style="background:none;border:0;padding:0;color:var(--mut);text-decoration:underline;cursor:pointer;font:inherit;font-size:14px">${esc(pz.reset)}</button></form></div>`;
+    }
+    const body = `<section class="hero" style="padding-bottom:6px"><h1>${esc(m.account)}</h1><p>${esc(m.signedAs)} <b>${esc(reader)}</b></p></section>${rows || `<p style="text-align:center;color:var(--mut)">${esc(m.noSub)}</p>`}<p style="text-align:center">${subs.results.some((x) => x.stripe_customer) ? `<a class="btn" href="${esc(base)}/account/portal" rel="nofollow">${esc(m.manage)}</a> ` : paidOn ? `<a class="btn" href="${esc(base)}/upgrade">${esc(m.seePlans)}</a> ` : ""}</p>${podBlock}<p style="text-align:center"><a href="${esc(base)}/logout">${esc(m.signOut)}</a></p>`;
     return page(m.account, body);
   }
 

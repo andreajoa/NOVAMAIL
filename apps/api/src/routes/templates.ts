@@ -131,6 +131,14 @@ templates.post("/:id/test", async (c) => {
 // ---------------------------------------------------------------- media
 
 export const STORAGE_MB: Record<string, number> = { free: 50, starter: 512, pro: 1024, scale: 5120, internal: 102_400 };
+
+/** Bytes an account keeps in the media store: images, product files, podcast audio and unfinished audio uploads. */
+export async function storageUsed(env: Env, accountId: string, skip: { product?: string; episode?: string } = {}) {
+  const r = await env.DB.prepare(
+    "SELECT (SELECT COALESCE(SUM(size),0) FROM media WHERE account_id = ?1) + (SELECT COALESCE(SUM(file_size),0) FROM digital_products WHERE account_id = ?1 AND id <> ?2) + (SELECT COALESCE(SUM(audio_size),0) FROM episodes WHERE account_id = ?1 AND audio_key IS NOT NULL AND id <> ?3) + (SELECT COALESCE(SUM(size),0) FROM episode_uploads WHERE account_id = ?1 AND episode_id <> ?3) AS used, (SELECT plan FROM accounts WHERE id = ?1) AS plan",
+  ).bind(accountId, skip.product ?? "", skip.episode ?? "").first<{ used: number; plan: string | null }>();
+  return { used: r?.used ?? 0, limit: (STORAGE_MB[r?.plan ?? "free"] ?? 50) * 1e6, plan: r?.plan ?? "free" };
+}
 const MAX_BYTES: Record<string, number> = { "image/png": 5e6, "image/jpeg": 5e6, "image/webp": 5e6, "image/gif": 10e6, "video/mp4": 20e6 };
 const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "video/mp4": "mp4" };
 
@@ -157,9 +165,9 @@ media.post("/", async (c) => {
   const type = sniff(bytes);
   if (!type) throw errors.validation("Only PNG, JPEG, WebP, GIF and MP4 files are accepted.");
   if (bytes.length > MAX_BYTES[type]!) throw errors.validation(`File too large: max ${Math.round(MAX_BYTES[type]! / 1e6)} MB for ${type}.`);
-  const acc = await c.env.DB.prepare("SELECT plan, (SELECT COALESCE(SUM(size),0) FROM media WHERE account_id = ?1) AS used FROM accounts WHERE id = ?1").bind(p.accountId).first<{ plan: string; used: number }>();
-  const limit = (STORAGE_MB[acc?.plan ?? "free"] ?? 50) * 1e6;
-  if ((acc?.used ?? 0) + bytes.length > limit) throw errors.quota(`Storage limit reached (${Math.round(limit / 1e6)} MB on the ${planOf(acc?.plan ?? "free").label} plan).`);
+  const acc = await storageUsed(c.env, p.accountId);
+  const limit = acc.limit;
+  if (acc.used + bytes.length > limit) throw errors.quota(`Storage limit reached (${Math.round(limit / 1e6)} MB on the ${planOf(acc?.plan ?? "free").label} plan).`);
   const id = `m_${randomToken(12)}.${EXT[type]}`;
   await c.env.MEDIA.put(id, bytes, { metadata: { type, account: p.accountId } });
   await c.env.DB.prepare("INSERT INTO media (id, account_id, name, content_type, size, created_at) VALUES (?,?,?,?,?,?)").bind(id, p.accountId, (file.name || id).slice(0, 200), type, bytes.length, Date.now()).run();

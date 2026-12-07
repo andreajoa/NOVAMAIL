@@ -10,7 +10,7 @@ import { deliverable, fileKey, MAX_FILE_BYTES, sniffFile, type PaymentRow, type 
 import { planOf } from "../lib/plans";
 import { body, csvCell, CURRENCIES, needAccount, viaStripe } from "./monetize";
 import { ownPub, siteUrl, type PublicationRow } from "./publications";
-import { STORAGE_MB } from "./templates";
+import { storageUsed } from "./templates";
 
 export const shopPublications = new Hono<AppEnv>();
 
@@ -136,9 +136,9 @@ shopPublications.put("/:id/products/:dp/file", async (c) => {
   if (!file || typeof file === "string") throw errors.validation("Send the file in the `file` field (multipart/form-data).");
   if (file.size > MAX_FILE_BYTES) throw errors.validation("File too large: max 25 MB. For bigger files, use a link (Google Drive, Dropbox…) instead.");
   if (!file.size) throw errors.validation("The file is empty.");
-  const acc = await c.env.DB.prepare("SELECT plan, (SELECT COALESCE(SUM(size),0) FROM media WHERE account_id = ?1) + (SELECT COALESCE(SUM(file_size),0) FROM digital_products WHERE account_id = ?1 AND id <> ?2) AS used FROM accounts WHERE id = ?1").bind(p.accountId, cur.id).first<{ plan: string; used: number }>();
-  const limit = (STORAGE_MB[acc?.plan ?? "free"] ?? 50) * 1e6;
-  if ((acc?.used ?? 0) + file.size > limit) throw errors.quota(`Storage limit reached (${Math.round(limit / 1e6)} MB on the ${planOf(acc?.plan ?? "free").label} plan).`);
+  const acc = await storageUsed(c.env, p.accountId, { product: cur.id });
+  const limit = acc.limit;
+  if (acc.used + file.size > limit) throw errors.quota(`Storage limit reached (${Math.round(limit / 1e6)} MB on the ${planOf(acc?.plan ?? "free").label} plan).`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = sniffFile(bytes);
   const name = (file.name || "download").replace(/[\\/\r\n]/g, "_").slice(0, 160);

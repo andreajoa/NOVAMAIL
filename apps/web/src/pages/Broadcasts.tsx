@@ -58,13 +58,24 @@ export function Broadcasts() {
   const pubList: any[] = pubs.data?.data ?? [];
   const [web, setWeb] = useState("");
   const qs = new URLSearchParams(location.search);
+  // Drafts handed over by other pages (e.g. "Send by e-mail" on a podcast episode).
+  const handed = (() => {
+    if (qs.get("draft") !== "1") return null;
+    try {
+      const d = JSON.parse(sessionStorage.getItem("nm-broadcast-draft") ?? "null") as { subject?: string; html?: string } | null;
+      sessionStorage.removeItem("nm-broadcast-draft");
+      return d;
+    } catch {
+      return null;
+    }
+  })();
   const [f, setF] = useState({
     audience_id: qs.get("audience") ?? "",
     segment_id: qs.get("segment") ?? "",
     exclude_tags: "",
     from: "",
-    subject: "",
-    html: "",
+    subject: handed?.subject ?? "",
+    html: handed?.html ?? "",
     template_id: "",
   });
   const [ab, setAb] = useState<{ on: boolean; subjects: string[]; test_percent: number; metric: "opens" | "clicks"; wait_hours: number }>({ on: false, subjects: [""], test_percent: 20, metric: "opens", wait_hours: 4 });

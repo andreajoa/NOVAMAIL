@@ -571,6 +571,7 @@ publications.delete("/:id", async (c) => {
     c.env.DB.prepare("DELETE FROM tip_settings WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("DELETE FROM sponsor_settings WHERE publication_id = ?").bind(cur.id),
     c.env.DB.prepare("DELETE FROM boost_offers WHERE publication_id = ?").bind(cur.id),
+    ...(await (await import("./podcast")).deletePodcast(c.env, cur.id)),
     c.env.DB.prepare("DELETE FROM ad_bookings WHERE publication_id = ? AND status = 'pending_payment'").bind(cur.id),
     c.env.DB.prepare("DELETE FROM publications WHERE id = ?").bind(cur.id),
   ]);

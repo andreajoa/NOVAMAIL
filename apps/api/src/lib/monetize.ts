@@ -295,7 +295,8 @@ async function sig(env: Env, msg: string) {
   const key = await crypto.subtle.importKey("raw", enc.encode(`${env.ENCRYPTION_KEY}:reader`), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return base64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(msg))).slice(0, 18));
 }
-type ReaderToken = { p: string; e: string; x: number; k: "login" | "session" };
+/** login = e-mailed sign-in link; session = the site cookie; action = a one-off form on a signed-in page. */
+type ReaderToken = { p: string; e: string; x: number; k: "login" | "session" | "action" };
 export async function readerToken(env: Env, t: Omit<ReaderToken, "x">, ttlMs: number) {
   const body = base64url(enc.encode(JSON.stringify({ ...t, x: Date.now() + ttlMs })));
   return `${body}.${await sig(env, body)}`;

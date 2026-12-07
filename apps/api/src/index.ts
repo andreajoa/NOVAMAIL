@@ -15,6 +15,7 @@ import { crmFields, people, segments } from "./routes/crm";
 import { processWarmups } from "./lib/ip-pools";
 import { processAds } from "./lib/ads";
 import { processBoosts } from "./lib/boosts";
+import { processPodcasts } from "./lib/podcast";
 import { cleanupPending, forms, publicForms } from "./routes/forms";
 import { reports } from "./routes/reports";
 import { team } from "./routes/team";
@@ -47,6 +48,8 @@ import { shopPublications } from "./routes/shop";
 import { publicMonetize, stripeCreatorHooks } from "./routes/monetize-public";
 import { adsPublications } from "./routes/ads";
 import { boostPublications, boosts } from "./routes/boosts";
+import { podcastPublications } from "./routes/podcast";
+import { publicPodcast } from "./routes/podcast-public";
 import { publicGrowth } from "./routes/growth-public";
 import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath, serveSponsorDirectory } from "./routes/newsletter-site";
 
@@ -132,6 +135,7 @@ app.route("/u", unsubscribe);
 app.route("/f", publicForms);
 app.route("/g", publicGrowth);
 app.route("/g", publicMonetize);
+app.route("/g", publicPodcast);
 app.route("/d", publicDomains);
 app.route("/public/tools", publicTools);
 app.route("/hooks/store", storeHooks);
@@ -164,6 +168,7 @@ app.route("/publications", monetizePublications);
 app.route("/publications", shopPublications);
 app.route("/publications", adsPublications);
 app.route("/publications", boostPublications);
+app.route("/publications", podcastPublications);
 app.route("/boosts", boosts);
 app.route("/publications", growthPublications);
 app.route("/polls", polls);
@@ -293,6 +298,7 @@ export default {
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 7) ctx.waitUntil(processWarmups(e).then((n) => n && console.log(JSON.stringify({ level: "info", warmups: n }))));
     // Sponsorships: refunds past their deadline and the advertiser's report e-mail.
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 41) ctx.waitUntil(processBoosts(e).then((n) => n && console.log(JSON.stringify({ level: "info", boosts: n }))).catch((err) => console.log(JSON.stringify({ level: "error", boosts: String(err).slice(0, 200) }))));
+    if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 53) ctx.waitUntil(processPodcasts(e).then((n) => n && console.log(JSON.stringify({ level: "info", podcast_uploads_cleaned: n }))).catch((err) => console.log(JSON.stringify({ level: "error", podcasts: String(err).slice(0, 200) }))));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 23) ctx.waitUntil(processAds(e).then((n) => n && console.log(JSON.stringify({ level: "info", ads: n }))).catch((err) => console.log(JSON.stringify({ level: "error", ads: String(err).slice(0, 200) }))));
   },
 } satisfies ExportedHandler<Env, WebhookJob>;
