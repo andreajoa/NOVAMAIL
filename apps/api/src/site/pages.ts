@@ -90,7 +90,7 @@ export const PAGES: Page[] = [
   {
     path: "/pt/",
     lang: "pt-BR",
-    title: "NovaMail — Plataforma de newsletter com 0% de taxa, a partir de US$12/mês",
+    title: "NovaMail — Plataforma de newsletter com 0% de taxa, desde US$12/mês",
     description: "Crie sua newsletter, publique no seu site, cresça com indicações e Boosts e ganhe com assinatura paga e patrocínios com 0% de taxa. Assinantes ilimitados a partir de US$12/mês.",
     h1: "Crie uma newsletter que as pessoas pagam para ler.",
     lead: DEFINITION.pt,

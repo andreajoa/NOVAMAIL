@@ -69,7 +69,7 @@ export const PRODUCT_PAGES: Page[] = [
   {
     path: "/pt/recursos",
     lang: "pt-BR",
-    title: "Recursos da plataforma de newsletter: site, podcast, assinatura | NovaMail",
+    title: "Recursos de newsletter: site, podcast e assinatura paga | NovaMail",
     description: "Tudo para tocar uma newsletter num plano só: editor, site da newsletter, podcast, comunidade, indicação, Boosts, assinatura paga e patrocínios. 0% de taxa.",
     h1: "Todas as ferramentas que uma newsletter precisa, num plano só",
     lead: "Escreva, publique, cresça e ganhe dinheiro sem juntar várias ferramentas. Tudo abaixo vem em todo plano pago, a partir de US$12/mês, com assinantes ilimitados.",
@@ -222,7 +222,7 @@ export const PRODUCT_PAGES: Page[] = [
   {
     path: "/pt/monetizar",
     lang: "pt-BR",
-    title: "Como ganhar dinheiro com newsletter: assinatura, patrocínio, Boosts | NovaMail",
+    title: "Como ganhar dinheiro com newsletter: assinatura e patrocínio",
     description: "Ganhe dinheiro com sua newsletter com assinatura paga, patrocínios, produtos digitais, gorjetas e Boosts. 0% de taxa; o dinheiro cai na sua Stripe.",
     h1: "Ganhe dinheiro com sua newsletter e fique com 100%",
     lead: "Cinco jeitos de ganhar, todos no mesmo plano. Todo pagamento cai na sua própria conta Stripe. O NovaMail fica com 0%.",
