@@ -12,6 +12,7 @@ import { hit } from "./forms";
 import { audienceStats, AD_LIMITS, addDays, kitStrings, openSlots, pct, recordAdPayment, reportUrl, slotPrice, sponsorSettings, takenDates, today, type BookingRow } from "../lib/ads";
 import { downloadUrl, liveProducts, recordSessionById, tipSettings, type ProductRow } from "../lib/shop";
 import { enclosureUrl, episodeUrl, feedToken, feedUrl, fmtDuration, isoDuration, liveEpisodes, livePodcast, notesHtml, podcastFor, podcastRss, readFeedToken, showInfo, type EpisodeRow } from "../lib/podcast";
+import { C as CM, cLang, communityFor, memberOf, renderComments } from "../lib/community";
 import { activeSubFor, applySubscription, creatorCall, liveTiers, money, payoutAccount, portalConfig, READER_COOKIE, readerFromCookie, readerToken, readReaderToken, SESSION_TTL, type PaidSubRow, type TierRow } from "../lib/monetize";
 
 type Pub = PublicationRow & { plan: string; account_status: string };
@@ -36,7 +37,7 @@ const S = {
 } as const;
 
 /** Extra menu entries per request (shop / tip), so every page of the site shows them without threading flags. */
-const NAV_EXTRA = new WeakMap<object, { shop: boolean; tip: boolean; sponsor?: boolean; podcast?: boolean }>();
+const NAV_EXTRA = new WeakMap<object, { shop: boolean; tip: boolean; sponsor?: boolean; podcast?: boolean; community?: boolean }>();
 
 const M = {
   en: { upgrade: "Upgrade", plans: "Choose your plan", plansLead: "Support this newsletter and read every edition.", month: "month", year: "year", monthly: "Monthly", yearly: "Yearly", save: (n: number) => `save ${n}%`, trial: (n: number) => `${n}-day free trial`, choose: "Subscribe", paid: "Paid", lockedTitle: "This post is for paid subscribers", lockedText: "Subscribe to read the rest and every paid edition.", seePlans: "See the plans", have: "Already a paid subscriber?", signIn: "Sign in", loginTitle: "Sign in", loginLead: "Type the e-mail you used to subscribe. We'll send you a sign-in link.", sendLink: "Send me the link", account: "My subscription", signedAs: "Signed in as", manage: "Manage subscription (card, plan, cancel)", signOut: "Sign out", noSub: "No paid subscription for this e-mail.", renews: "Renews on", ends: "Ends on", trialEnds: "Free trial until", status: { trialing: "Free trial", active: "Active", past_due: "Payment pending", canceled: "Canceled", unpaid: "Unpaid", incomplete: "Incomplete", incomplete_expired: "Expired", paused: "Paused" } as Record<string, string>, welcome: "Welcome aboard!", welcomeText: "Your subscription is active. Paid posts open on this device; on another device, use “Sign in” with the same e-mail.", processing: "Payment received — we're finishing it", processingText: "It takes a few seconds. Refresh this page in a moment.", coupon: (c: string, off: string) => `Coupon ${c}: ${off} off`, unavailable: "Subscriptions are not available right now. Please try again later.", linkExpired: "This sign-in link has expired or was already used. Ask for a new one.", readPost: "Read the post" },
@@ -118,6 +119,7 @@ function shell(o: { pub: Pub; base: string; lang: Lang; title: string; descripti
     ...(links.length ? [`<a href="${esc(o.base)}/links">${t.links}</a>`] : []),
     ...(o.recs ? [`<a href="${esc(o.base)}/recommendations">${t.recs}</a>`] : []),
     ...(NAV_EXTRA.get(o.pub)?.podcast ? [`<a href="${esc(o.base)}/podcast">${P[o.lang].podcast}</a>`] : []),
+    ...(NAV_EXTRA.get(o.pub)?.community ? [`<a href="${esc(o.base)}/community">${CM[cLang(o.lang)].community}</a>`] : []),
     ...(NAV_EXTRA.get(o.pub)?.shop ? [`<a href="${esc(o.base)}/shop">${S[o.lang].shop}</a>`] : []),
     ...(NAV_EXTRA.get(o.pub)?.tip ? [`<a href="${esc(o.base)}/tip">${S[o.lang].tip}</a>`] : []),
     ...(o.reader ? [`<a href="${esc(o.base)}/account">${M[o.lang].account}</a>`] : o.paid ? [`<a href="${esc(o.base)}/upgrade" style="color:var(--acc);font-weight:650">${M[o.lang].upgrade}</a>`] : []),
@@ -212,7 +214,9 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
   const spons = sellOn ? await sponsorSettings(env, pub.id) : null;
   const sponsorOn = openSlots(spons).length > 0;
   const pod = await livePodcast(env, pub.id);
-  NAV_EXTRA.set(pub, { shop: products.length > 0, tip: tipOn, sponsor: sponsorOn, podcast: !!pod });
+  const comm = await communityFor(env, pub.id);
+  const commOn = !!comm?.enabled;
+  NAV_EXTRA.set(pub, { shop: products.length > 0, tip: tipOn, sponsor: sponsorOn, podcast: !!pod, community: commOn });
   const reader = await readReaderToken(env, readerFromCookie(req), pub.id, "session");
   const m = M[lang];
   const invited = ref ? `<p class="invited" style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--soft);font-weight:600">🎁 ${esc(t.invited)}</p>` : "";
@@ -239,6 +243,7 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     if (products.length) urls.push(`<url><loc>${xml(root)}/shop</loc></url>`, ...products.map((p) => `<url><loc>${xml(root)}/shop/${xml(p.id)}</loc><lastmod>${new Date(p.updated_at).toISOString()}</lastmod></url>`));
     if (tipOn) urls.push(`<url><loc>${xml(root)}/tip</loc></url>`);
     if (sponsorOn) urls.push(`<url><loc>${xml(root)}/sponsor</loc></url>`);
+    if (commOn) urls.push(`<url><loc>${xml(root)}/community</loc></url>`);
     if (pod) urls.push(`<url><loc>${xml(root)}/podcast</loc></url>`, ...(await liveEpisodes(env, pub.id, { limit: 1000 })).map((e) => `<url><loc>${xml(episodeUrl(env, pub, e))}</loc><lastmod>${new Date(Math.max(e.updated_at, e.published_at ?? 0)).toISOString()}</lastmod></url>`));
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" } });
   }
@@ -315,6 +320,21 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${t.recs} · ${pub.name}`, description: `${t.recsLead} ${pub.name}`.slice(0, 160), canonical: `${root}/recommendations`, body }), { headers: headers(env) });
   }
 
+  // ---------------------------------------------------------------- community (phase 6b)
+  if (path === "/community") {
+    if (!commOn) return notFound(env, pub, base, lang, pages);
+    const cz = CM[cLang(pub.language)];
+    const rows = await env.DB.prepare("SELECT c.id, c.name, c.body, c.is_author, c.created_at, c.target_type, p.title AS post_title, p.slug AS post_slug, e.title AS ep_title, e.slug AS ep_slug FROM comments c LEFT JOIN posts p ON c.target_type = 'post' AND p.id = c.target_id AND p.status = 'published' LEFT JOIN episodes e ON c.target_type = 'episode' AND e.id = c.target_id AND e.status = 'published' WHERE c.publication_id = ? AND c.status = 'published' AND (p.id IS NOT NULL OR e.id IS NOT NULL) ORDER BY c.created_at DESC LIMIT 60").bind(pub.id).all<{ id: string; name: string; body: string; is_author: number; created_at: number; target_type: string; post_title: string | null; post_slug: string | null; ep_title: string | null; ep_slug: string | null }>();
+    const items = rows.results
+      .map((r) => {
+        const href = r.target_type === "post" ? `${base}/p/${r.post_slug}#c-${r.id}` : `${base}/podcast/${r.ep_slug}#c-${r.id}`;
+        return `<a class="item" href="${esc(href)}" style="grid-template-columns:1fr"><div><small><b style="color:var(--fg)">${esc(r.name)}</b>${r.is_author ? ` · ${esc(cz.author)}` : ""} ${esc(cz.on)} ${esc(r.post_title ?? r.ep_title)} · ${esc(fmtDate(r.created_at, lang))}</small><p style="margin-top:4px">${esc(r.body.length > 280 ? `${r.body.slice(0, 280)}…` : r.body)}</p></div></a>`;
+      })
+      .join("");
+    const body = `<section class="hero" style="padding-bottom:10px"><h1>${esc(cz.community)}</h1><p>${esc(cz.lead(pub.name))}</p></section>${comm!.guidelines ? `<details style="margin:0 0 14px;color:var(--mut)"><summary>${esc(cz.guidelines)}</summary><p>${esc(comm!.guidelines).replace(/\n/g, "<br>")}</p></details>` : ""}${items ? `<div class="list">${items}</div>` : `<p style="color:var(--mut)">${esc(cz.none)}</p>`}`;
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${cz.community} · ${pub.name}`, description: cz.lead(pub.name).slice(0, 160), canonical: `${root}/community`, body }), { headers: headers(env) });
+  }
+
   // ---------------------------------------------------------------- podcast (phase 6a)
   if (path === "/podcast.xml" || path === "/podcast" || path.startsWith("/podcast/")) {
     const pz = P[lang];
@@ -368,13 +388,14 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
     const shareText = encodeURIComponent(e.title);
     const share = `<div class="share"><span>${t.share}:</span><a href="https://wa.me/?text=${shareText}%20${shareUrl}" rel="noopener">WhatsApp</a><a href="https://x.com/intent/post?url=${shareUrl}&text=${shareText}" rel="noopener">X</a><a href="https://www.facebook.com/sharer/sharer.php?u=${shareUrl}" rel="noopener">Facebook</a><a href="https://www.linkedin.com/sharing/share-offsite/?url=${shareUrl}" rel="noopener">LinkedIn</a></div>`;
     const notes = notesHtml(e.notes);
-    const body = `<article><header>${cover ? `<img src="${esc(cover)}" alt="" style="width:160px;height:160px;border-radius:20px;object-fit:cover">` : ""}<div class="meta" style="margin-bottom:8px">🎧 <a href="${esc(base)}/podcast">${esc(show.title)}</a> · ${esc(meta(e))}</div><h1>${lock(e)}${esc(e.title)}</h1>${e.summary ? `<p class="sub">${esc(e.summary)}</p>` : ""}</header>${locked ? wall : player(e)}${notes ? `<h2 class="sec">${esc(pz.notes)}</h2><div class="content">${notes}</div>` : ""}</article>${share}${subBox}${more}`;
+    const commentsHtml = commOn && !locked ? await renderComments(env, pub, comm!, { type: "episode", id: e.id, title: e.title, path: `/podcast/${e.slug}`, paid: e.access === "paid" }, reader, base, url.searchParams.get("c")) : "";
+    const body = `<article><header>${cover ? `<img src="${esc(cover)}" alt="" style="width:160px;height:160px;border-radius:20px;object-fit:cover">` : ""}<div class="meta" style="margin-bottom:8px">🎧 <a href="${esc(base)}/podcast">${esc(show.title)}</a> · ${esc(meta(e))}</div><h1>${lock(e)}${esc(e.title)}</h1>${e.summary ? `<p class="sub">${esc(e.summary)}</p>` : ""}</header>${locked ? wall : player(e)}${notes ? `<h2 class="sec">${esc(pz.notes)}</h2><div class="content">${notes}</div>` : ""}</article>${share}${commentsHtml}${subBox}${more}`;
     const description = (e.summary || e.notes || show.description).replace(/\s+/g, " ").slice(0, 170);
     const jsonld = [
       { "@context": "https://schema.org", "@type": "PodcastEpisode", name: e.title, description, url: url2, datePublished: new Date(e.published_at!).toISOString(), inLanguage: lang, ...(e.number ? { episodeNumber: e.number } : {}), ...(isoDuration(e.duration) ? { timeRequired: isoDuration(e.duration) } : {}), ...(cover ? { image: cover } : {}), ...(e.access === "paid" ? { isAccessibleForFree: false } : { associatedMedia: { "@type": "MediaObject", contentUrl: enclosureUrl(env, e), encodingFormat: e.audio_type ?? "audio/mpeg" } }), partOfSeries: series },
       { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: pub.name, item: `${root}/` }, { "@type": "ListItem", position: 2, name: pz.podcast, item: `${root}/podcast` }, { "@type": "ListItem", position: 3, name: e.title, item: url2 }] },
     ];
-    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${e.title} · ${show.title}`.slice(0, 120), description, canonical: url2, image: cover, type: "article", jsonld, body }), { headers: headers(env, e.access === "paid" || subbed ? { "cache-control": "private, no-store" } : {}) });
+    return new Response(shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${e.title} · ${show.title}`.slice(0, 120), description, canonical: url2, image: cover, type: "article", jsonld, body }), { headers: headers(env, e.access === "paid" || subbed || (commentsHtml && reader) || url.searchParams.has("c") ? { "cache-control": "private, no-store" } : {}) });
   }
 
   // ----- paid newsletter: plans, checkout, welcome, reader sign-in and account -----
@@ -507,7 +528,14 @@ export async function renderPublication(env: Env, pub: Pub, base: string, rest: 
       const act = await readerToken(env, { p: pub.id, e: reader, k: "action" }, 3_600_000);
       podBlock = `<div id="podcast" class="box" style="text-align:left"><h2>🎧 ${esc(pz.privateTitle)}</h2><p>${esc(pz.privateLead)}</p>${url.searchParams.get("feed") === "new" ? `<p style="font-weight:650;color:var(--acc)">✓ ${esc(pz.resetDone)}</p>` : ""}<input readonly value="${esc(feed)}" aria-label="${esc(pz.privateTitle)}" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:14px;background:var(--bg);color:inherit"><p style="margin:14px 0 6px"><a class="btn" href="podcast://${esc(feed.replace(/^https:\/\//, ""))}">${esc(pz.apple)}</a></p><p style="font-size:14px">${esc(pz.copy)}</p><form method="post" action="${esc(env.PUBLIC_URL.replace(/\/$/, ""))}/g/pod-feed/reset/${esc(pub.id)}" style="margin:0"><input type="hidden" name="t" value="${esc(act)}"><button type="submit" style="background:none;border:0;padding:0;color:var(--mut);text-decoration:underline;cursor:pointer;font:inherit;font-size:14px">${esc(pz.reset)}</button></form></div>`;
     }
-    const body = `<section class="hero" style="padding-bottom:6px"><h1>${esc(m.account)}</h1><p>${esc(m.signedAs)} <b>${esc(reader)}</b></p></section>${rows || `<p style="text-align:center;color:var(--mut)">${esc(m.noSub)}</p>`}<p style="text-align:center">${subs.results.some((x) => x.stripe_customer) ? `<a class="btn" href="${esc(base)}/account/portal" rel="nofollow">${esc(m.manage)}</a> ` : paidOn ? `<a class="btn" href="${esc(base)}/upgrade">${esc(m.seePlans)}</a> ` : ""}</p>${podBlock}<p style="text-align:center"><a href="${esc(base)}/logout">${esc(m.signOut)}</a></p>`;
+    let commBlock = "";
+    if (commOn) {
+      const cz = CM[cLang(pub.language)];
+      const me = await memberOf(env, pub.id, reader);
+      const act = await readerToken(env, { p: pub.id, e: reader, k: "action" }, 3_600_000);
+      commBlock = `<div id="community" class="box" style="text-align:left"><h2>💬 ${esc(cz.profile)}</h2>${url.searchParams.get("profile") === "saved" ? `<p style="font-weight:650;color:var(--acc)">✓ ${esc(cz.saved)}</p>` : ""}<form method="post" action="${esc(env.PUBLIC_URL.replace(/\/$/, ""))}/g/community/${esc(pub.id)}/profile" style="display:grid;gap:10px;margin:0"><input type="hidden" name="t" value="${esc(act)}"><label style="font-size:14px;font-weight:600">${esc(cz.nameLabel)}<input name="name" maxlength="60" value="${esc(me?.name ?? "")}" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:10px 12px;font:inherit;font-size:15px;font-weight:400"></label><label style="font-size:14px"><input type="checkbox" name="notify" value="1"${!me || me.notify_replies ? " checked" : ""}> ${esc(cz.notify)}</label><button class="btn" type="submit" style="justify-self:start">${esc(cz.save)}</button></form></div>`;
+    }
+    const body = `<section class="hero" style="padding-bottom:6px"><h1>${esc(m.account)}</h1><p>${esc(m.signedAs)} <b>${esc(reader)}</b></p></section>${rows || `<p style="text-align:center;color:var(--mut)">${esc(m.noSub)}</p>`}<p style="text-align:center">${subs.results.some((x) => x.stripe_customer) ? `<a class="btn" href="${esc(base)}/account/portal" rel="nofollow">${esc(m.manage)}</a> ` : paidOn ? `<a class="btn" href="${esc(base)}/upgrade">${esc(m.seePlans)}</a> ` : ""}</p>${podBlock}${commBlock}<p style="text-align:center"><a href="${esc(base)}/logout">${esc(m.signOut)}</a></p>`;
     return page(m.account, body);
   }
 
@@ -667,7 +695,8 @@ ${field(k.image, inp("image_url", "url", AD_LIMITS.url, false, 'placeholder="htt
   }
   const sub = pub.form_id ? `<div class="box"><h2>${esc(pub.name)}</h2>${pub.tagline ? `<p>${esc(pub.tagline)}</p>` : ""}${invited}${subscribeForm(env, pub, lang, ref)}</div>` : "";
   const description = (post.seo_description || post.subtitle || excerpt(openHtml(post), 160)).slice(0, 170);
-  const body = `<article><header><h1>${esc(post.title)}</h1>${post.subtitle ? `<p class="sub">${esc(post.subtitle)}</p>` : ""}${kind === "post" ? `<div class="meta">${esc(fmtDate(post.published_at, lang))}</div>` : ""}${post.cover_url ? `<img src="${esc(post.cover_url)}" alt="">` : ""}</header>${content}</article>${share}${sub}${more}`;
+  const commentsHtml = kind === "post" && commOn && unlocked ? await renderComments(env, pub, comm!, { type: "post", id: post.id, title: post.title, path: `/p/${post.slug}`, paid: isPaid }, reader, base, url.searchParams.get("c")) : "";
+  const body = `<article><header><h1>${esc(post.title)}</h1>${post.subtitle ? `<p class="sub">${esc(post.subtitle)}</p>` : ""}${kind === "post" ? `<div class="meta">${esc(fmtDate(post.published_at, lang))}</div>` : ""}${post.cover_url ? `<img src="${esc(post.cover_url)}" alt="">` : ""}</header>${content}</article>${share}${commentsHtml}${sub}${more}`;
   const jsonld =
     kind === "post"
       ? [
@@ -678,7 +707,7 @@ ${field(k.image, inp("image_url", "url", AD_LIMITS.url, false, 'placeholder="htt
   return new Response(
     shell({ pub, base, lang, pages, recs, paid: paidOn, reader: !!reader, title: `${post.seo_title || post.title} · ${pub.name}`.slice(0, 120), description, canonical, image: post.cover_url ?? pub.cover_url ?? pub.logo_url, type: kind === "post" ? "article" : "website", jsonld, body }),
     // Paid posts depend on who is reading: never cache them in a shared cache.
-    { headers: headers(env, isPaid ? { "cache-control": "private, no-store" } : {}) },
+    { headers: headers(env, isPaid || (commentsHtml && reader) || url.searchParams.has("c") ? { "cache-control": "private, no-store" } : {}) },
   );
 }
 
