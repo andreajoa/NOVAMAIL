@@ -87,8 +87,8 @@ export function savingsCalculator(lang: "en" | "pt-BR") {
   const en = lang === "en";
   // Realistic published contact-tier benchmarks when automations + CRM + predictive sending are needed (sending ~2x/month to engaged list).
   const tiers = [
-    { id: "2k", label: en ? "2,500 contacts" : "2.500 contatos", sends: "10,000", nm: "$12", nmPlan: "Starter (10k emails)", ac: "$99", kl: "$70", mc: "$59", saveYr: "$1,044" },
-    { id: "10k", label: en ? "10,000 contacts" : "10.000 contatos", sends: "30,000", nm: "$25", nmPlan: "Pro (30k emails)", ac: "$375", kl: "$175", mc: "$135", saveYr: "$4,200", checked: true },
+    { id: "2k", label: en ? "2,500 contacts" : "2.500 contatos", sends: "10,000", nm: "$12", nmPlan: "Starter (10k emails)", ac: "$99", kl: "$70", mc: "$60", saveYr: "$1,044" },
+    { id: "10k", label: en ? "10,000 contacts" : "10.000 contatos", sends: "30,000", nm: "$25", nmPlan: "Pro (30k emails)", ac: "$375", kl: "$150", mc: "$135", saveYr: "$4,200", checked: true },
     { id: "25k", label: en ? "25,000 contacts" : "25.000 contatos", sends: "30,000", nm: "$25", nmPlan: "Pro (30k emails)", ac: "$580", kl: "$400", mc: "$310", saveYr: "$6,660" },
     { id: "50k", label: en ? "50,000 contacts" : "50.000 contatos", sends: "100,000", nm: "$79", nmPlan: "Scale (100k emails)", ac: "$930", kl: "$720", mc: "$450", saveYr: "$10,212" },
     { id: "100k", label: en ? "100,000 contacts" : "100.000 contatos", sends: "100,000", nm: "$79", nmPlan: "Scale (100k emails)", ac: "$1,390", kl: "$1,300", mc: "$800", saveYr: "$15,732" },

@@ -119,7 +119,7 @@ export const LONGTAIL_EN: Page[] = [
     title: "ActiveCampaign Alternative — Same Power, From $12/mo",
     description: "Looking for an ActiveCampaign alternative? Get visual branching funnels, goals, re-entry, CRM deals, site tracking & 1-click migration from $12/mo.",
     h1: "The ActiveCampaign alternative without the contact-tier bill shock",
-    lead: "ActiveCampaign pioneered visual automations and CRM — then locked key features behind expensive tiers and raised bills every time your list grew. NovaMail gives you branching funnels, conversion goals, CRM pipeline, site tracking and transactional API on every plan, priced strictly by emails sent.",
+    lead: "ActiveCampaign is a well-known automation platform that prices its plans by contact count, with some features in higher tiers or add-ons. NovaMail gives you branching funnels, conversion goals, CRM pipeline, site tracking and transactional API on every plan, priced strictly by emails sent.",
     tldr: "NovaMail is a modern ActiveCampaign alternative that includes visual Yes/No and 50/50 split automations, funnel re-entry, conversion exit goals, dynamic send-time segments, conditional email blocks, site page-visit tracking, a Kanban CRM deal pipeline, and a Resend-compatible transactional API on every plan — starting at $12/month for 10,000 emails with unlimited contacts and 1-click API migration from ActiveCampaign.",
     extraCss: EXPLAIN_CSS,
     body: `<section>${savingsCalculator("en")}</section>
@@ -131,9 +131,9 @@ export const LONGTAIL_EN: Page[] = [
 <tr><th>AI Prompt-to-Funnel builder</th><td>✓ Describe your goal and generate nodes + templates in one click</td><td>✓ AI automation builder</td></tr>
 <tr><th>Dynamic segments &amp; tag exclusions</th><td>✓ Evaluated live at exact send time + 1-click exclude tags (e.g. <code>-purchased</code>)</td><td>✓ Included</td></tr>
 <tr><th>Conditional content blocks</th><td>✓ <code>{{#if tag:vip}}...{{else}}...{{/if}}</code> &amp; custom CRM merge fields</td><td>✓ Conditional content</td></tr>
-<tr><th>CRM &amp; Kanban Sales Pipeline</th><td>✓ Included on every plan (deals, stages, tasks, weighted forecast, funnel triggers)</td><td>Paid CRM add-on on top of email plan</td></tr>
+<tr><th>CRM &amp; Kanban Sales Pipeline</th><td>✓ Included on every plan (deals, stages, tasks, weighted forecast, funnel triggers)</td><td>Deal pipeline management is a paid add-on (ActiveCampaign help center, checked December 2026)</td></tr>
 <tr><th>Site &amp; Event Tracking</th><td>✓ First-party <code>/t/site.js</code> pixel + <code>POST /contacts/events</code> API</td><td>✓ Site tracking</td></tr>
-<tr><th>Transactional Email API</th><td>✓ Included on every plan (Resend-compatible REST API)</td><td>Requires separate Postmark add-on subscription</td></tr>
+<tr><th>Transactional Email API</th><td>✓ Included on every plan (Resend-compatible REST API)</td><td>Sold separately through Postmark</td></tr>
 <tr><th>SMS &amp; WhatsApp steps</th><td>✓ Bring your own Twilio / Meta Cloud API — zero per-message markup</td><td>Paid SMS/WhatsApp add-on credits</td></tr>
 <tr><th>1-Click Domain DNS Setup</th><td>✓ Auto-configures Cloudflare, GoDaddy, Hostinger, DigitalOcean &amp; Porkbun</td><td>Manual DNS setup or third-party flow</td></tr>
 <tr><th>Bot-click filtering</th><td>✓ Filters corporate security-scanner clicks + separates Apple privacy opens</td><td>Basic open/click tracking</td></tr>
@@ -158,9 +158,9 @@ ${costChart("ActiveCampaign")}
     name: "Klaviyo",
     kind: "marketing",
     alternates: { en: "/klaviyo-alternative", "pt-BR": "/pt/alternativa-klaviyo" },
-    what: "Klaviyo is an e-commerce marketing platform known for Shopify integration — and automatic profile-tier price increases as your store grows.",
+    what: "Klaviyo is an e-commerce marketing platform known for its Shopify integration. Its price is set by the number of active profiles: the email plan is about $150/month at 10,000 profiles, $400 at 25,000 and $720 at 50,000 (public pricing, checked December 2026).",
     why: [
-      ["No active-profile tax", "Keep 25,000 or 100,000 past buyers in your CRM without getting pushed into a $400–$1,300/month profile bracket."],
+      ["No active-profile tax", "Keep 25,000 or 50,000 past buyers in your CRM without moving into a $400–$720/month profile tier."],
       ["Native Shopify, Woo & Stripe revenue", "Signed webhooks sync orders, products and abandoned checkouts with conversion goals and last-click attribution."],
       ["Dynamic send-time segments", "Send flash drops to engaged VIPs and exclude recent buyers (-purchased) at the exact moment of send."],
       ["1-click domain authentication", "Set up SPF, 2048-bit DKIM and DMARC in 1 click so promos avoid spam."],
@@ -168,7 +168,7 @@ ${costChart("ActiveCampaign")}
     switchHow: `<ol><li>Connect your store in <strong>Stores &amp; Checkouts</strong> (Shopify, WooCommerce or Stripe).</li><li>Verify <code>mail.yourstore.com</code> in 1 click.</li><li>Export opted-in profiles + tags from Klaviyo CSV into Contacts, then activate the built-in Abandoned Cart and Welcome recipes.</li></ol>`,
     faq: [
       ["Does NovaMail recover Shopify abandoned checkouts like Klaviyo?", "Yes. NovaMail receives signed Shopify checkout and order webhooks, inserts dynamic {{cart_items_html}} blocks, and exits the funnel automatically the second the customer completes their purchase."],
-      ["How much cheaper is NovaMail than Klaviyo for 25,000 contacts?", "With 25,000 contacts and 30,000 monthly emails, NovaMail Pro is $25/month compared to roughly $400/month on Klaviyo."],
+      ["How much cheaper is NovaMail than Klaviyo for 25,000 contacts?", "With 25,000 contacts and 30,000 monthly emails, NovaMail Pro is $25/month compared to about $400/month on Klaviyo's email plan (public pricing, checked December 2026)."],
     ],
   }),
   compare({
@@ -176,12 +176,12 @@ ${costChart("ActiveCampaign")}
     byContacts: true,
     name: "Constant Contact",
     kind: "marketing",
-    what: "Constant Contact is a legacy newsletter tool where modern automations, A/B testing and growing contact lists quickly multiply your monthly bill.",
+    what: "Constant Contact is a long-running email marketing tool whose plans are priced by the number of contacts.",
     why: [
-      ["Modern editor + 30 clean templates", "Fast drag-and-drop blocks, dark-mode preview and AI copywriting with zero clunky legacy tables."],
+      ["Modern editor + 30 clean templates", "Fast drag-and-drop blocks, dark-mode preview and AI copywriting."],
       ["Real branching automations", "Go beyond basic autoresponders with Yes/No conditions, engagement scoring and CRM deal pipelines."],
       ["1-click DNS for non-technical teams", "Auto-configure GoDaddy, Cloudflare or Hostinger in 1 click — or send a magic link to your webmaster."],
-      ["Save up to 80% as your list grows", "Unlimited contacts on every plan starting at $12/month."],
+      ["Priced by emails, not contacts", "Unlimited contacts on every plan starting at $12/month."],
     ],
     switchHow: `<ol><li>Export your active subscribed contacts as CSV from Constant Contact.</li><li>Connect your domain in 1 click inside NovaMail.</li><li>Upload your CSV (tags and custom columns map automatically) and send a preview to your own inbox.</li></ol>`,
     faq: [["Is NovaMail easier to set up than Constant Contact?", "Yes. The 4-step Guided Setup walks non-technical owners through 1-click domain connection, CSV import and sending a real test preview in under 5 minutes."]],
@@ -191,9 +191,9 @@ ${costChart("ActiveCampaign")}
     byContacts: true,
     name: "Kit (ConvertKit)",
     kind: "marketing",
-    what: "Kit (formerly ConvertKit) is built for creators, but charges steeply per subscriber even when half your list only reads occasional launches.",
+    what: "Kit (formerly ConvertKit) is a newsletter platform for creators. Its free plan covers up to 10,000 subscribers without automations, and paid plans are priced by subscriber count, from $39/month for 1,000 subscribers on Creator (public pricing, checked December 2026).",
     why: [
-      ["Unlimited subscribers for creators", "Grow to 50,000+ newsletter readers without watching your monthly bill climb past $300/month."],
+      ["Unlimited subscribers, automations included", "Grow your list without moving up subscriber tiers. Automations, tags and sequences are on every plan from $12/month."],
       ["Instant lead magnet delivery", "Hosted pages, inline forms and exit-intent popups deliver PDFs, templates or bonus links on signup."],
       ["Tag rules + conditional content", "Show paid-member callouts vs non-buyer pitches inside one newsletter with {{#if tag:member}}."],
       ["Stripe, Hotmart & Kiwify webhooks", "Tag course buyers automatically and stop launch pitch sequences the moment they enroll."],
@@ -206,7 +206,7 @@ ${costChart("ActiveCampaign")}
     byContacts: true,
     name: "HubSpot",
     kind: "marketing",
-    what: "HubSpot Marketing Hub pairs CRM with email automation, but jumps from basic starter limits to $800+/month Professional contracts with mandatory onboarding fees.",
+    what: "HubSpot Marketing Hub pairs a CRM with email automation. Professional costs about $800/month billed yearly plus a required one-time $3,000 onboarding fee (HubSpot pricing page, checked December 2026).",
     why: [
       ["Branching workflows without $800/mo", "Visual funnels with page-visit triggers, score conditions, CRM deal creation and outbound webhooks on a $12/mo plan."],
       ["Built-in Kanban CRM & lead scoring", "0–100 engagement + intent scoring, custom fields, deal stages, tasks and weighted revenue forecast."],
