@@ -248,7 +248,7 @@ export async function ownerRoutes(req: Request, env: Env): Promise<Response | nu
   if (path === "/dashboard/login" && req.method === "POST") {
     if (await tooManyTries(env, req)) return html(loginPage("Muitas tentativas. Espere 15 minutos."), 429);
     const form = await req.formData().catch(() => null);
-    const pw = String(form?.get("password") ?? "");
+    const pw = String(form?.get("password") ?? "").trim();
     if (!(await checkPassword(env.DASHBOARD_PASSWORD_HASH, pw))) return html(loginPage("Senha incorreta."), 401);
     const h = new Headers({ location: "/dashboard", "cache-control": "no-store" });
     h.append("set-cookie", `${COOKIE}=${await sessionToken(env)}; Path=/dashboard; Max-Age=${YEAR}; HttpOnly; Secure; SameSite=Strict`);
