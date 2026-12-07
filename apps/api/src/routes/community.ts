@@ -94,9 +94,13 @@ communityPublications.get("/:id/comments", async (c) => {
   const pub = await ownPub(c.env, c.req.param("id"), c.get("principal").accountId);
   const status = c.req.query("status") ?? "pending";
   const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 100);
-  const where = status === "reported" ? "c.reports > 0 AND c.status != 'deleted'" : ["pending", "published", "hidden"].includes(status) ? "c.status = ?2" : "c.status != 'deleted'";
-  const rows = await c.env.DB.prepare(`${LIST_SQL} WHERE c.publication_id = ?1 AND ${where} ${q ? "AND (LOWER(c.body) LIKE ?3 OR LOWER(c.name) LIKE ?3 OR LOWER(COALESCE(c.email,'')) LIKE ?3)" : ""} ORDER BY c.created_at DESC LIMIT 200`)
-    .bind(pub.id, status, `%${q}%`)
+  const binds: unknown[] = [pub.id];
+  let where = "c.status != 'deleted'";
+  if (status === "reported") where = "c.reports > 0 AND c.status != 'deleted'";
+  else if (["pending", "published", "hidden"].includes(status)) (binds.push(status), (where = `c.status = ?${binds.length}`));
+  if (q) (binds.push(`%${q}%`), (where += ` AND (LOWER(c.body) LIKE ?${binds.length} OR LOWER(c.name) LIKE ?${binds.length} OR LOWER(COALESCE(c.email,'')) LIKE ?${binds.length})`));
+  const rows = await c.env.DB.prepare(`${LIST_SQL} WHERE c.publication_id = ?1 AND ${where} ORDER BY c.created_at DESC LIMIT 200`)
+    .bind(...binds)
     .all<Listed>();
   return c.json({ object: "list", data: rows.results.map((r) => commentPublic(c.env, pub, r)), counts: await counts(c.env, pub.id) });
 });

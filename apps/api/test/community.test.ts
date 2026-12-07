@@ -81,6 +81,7 @@ describe("Community (comments on posts and episodes)", () => {
     expect((await raw(`${path}?c=held`, { headers: cookie })).text).toContain("aguarda a aprovação do autor");
     expect((await raw(path)).text).not.toContain("Adorei a edição!");
     const queue = await call(`/publications/${pub.id}/comments?status=pending`, { token: acc.api_key });
+    expect(queue.status, JSON.stringify(queue.body)).toBe(200);
     expect(queue.body.data[0]).toMatchObject({ email: "ana@x.com", body: "Adorei a edição!", status: "pending", held_reason: "first", target: { type: "post", title: "Edição 1" } });
     const ana1 = queue.body.data[0].id;
     expect((await call(`/publications/${pub.id}/comments/${ana1}/approve`, { method: "POST", token: acc.api_key })).body.status).toBe("published");
