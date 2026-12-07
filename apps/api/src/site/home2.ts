@@ -2,7 +2,9 @@
 // one promise with an inline sign-up, real facts instead of vanity numbers, the four steps to launch,
 // Create / Grow / Monetize, a price calculator on the real plans, a comparison, FAQ and a closing sign-up.
 // Everything here is something NovaMail does today; keep it that way when editing.
-import { esc } from "./layout";
+import { esc as escRaw } from "./layout";
+
+const esc = (s: string | undefined) => escRaw(s ?? "");
 import { PLAN_CSS, planTable, SHOWCASE_CSS, showcase } from "./showcase";
 
 type L = "en" | "pt";

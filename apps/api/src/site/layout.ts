@@ -9,7 +9,7 @@ export const UPDATED = "2026-12-03";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export type SiteLang = "en" | "en-US" | "en-CA" | "en-GB" | "en-AU" | "pt-BR";
+export type SiteLang = "en" | "en-US" | "en-CA" | "en-GB" | "en-AU" | "en-NZ" | "pt-BR";
 
 export interface Page {
   path: string;
@@ -405,7 +405,7 @@ export function render(p: Page, all: Page[], nonce = ""): string {
   const tldrHtml = p.tldr ? `<div class="geo-tldr"><strong>${pt ? "Resumo rápido:" : "Quick answer:"}</strong> ${esc(p.tldr)}</div>` : "";
   const scriptBody = `${p.heroHtml ? TYPEWRITER : ""}${p.inlineScript ?? ""}`;
   const footerCols = pt ? FOOTER_PT : FOOTER_EN;
-  const ogLocale = lang === "pt-BR" ? "pt_BR" : lang === "en-GB" ? "en_GB" : lang === "en-CA" ? "en_CA" : lang === "en-AU" ? "en_AU" : "en_US";
+  const ogLocale = lang === "pt-BR" ? "pt_BR" : lang === "en-GB" ? "en_GB" : lang === "en-CA" ? "en_CA" : lang === "en-AU" ? "en_AU" : lang === "en-NZ" ? "en_NZ" : "en_US";
 
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(p.title)}</title><meta name="description" content="${esc(p.description)}"><link rel="canonical" href="${url}">${alt}

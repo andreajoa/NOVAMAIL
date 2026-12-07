@@ -78,6 +78,7 @@ export async function answer(env: Env, history: ChatMsg[], pt: boolean) {
   // Use the previous user turn too, so follow-ups like "and the price?" still find the right pages.
   const prevUser = history.filter((m) => m.role === "user").slice(-2).map((m) => m.content).join(" ");
   const docs = searchSite(`${prevUser} ${last}`, pt);
+  if (!env.AI) throw new Error("Workers AI binding is missing");
   const out = (await env.AI.run(AI_MODEL as never, {
     messages: [{ role: "system", content: systemPrompt(pt, docs) }, ...history.slice(-8)],
     max_tokens: 600,
