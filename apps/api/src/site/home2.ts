@@ -11,9 +11,10 @@ type L = "en" | "pt";
 
 const T = {
   en: {
-    eyebrow: "Newsletter platform · 0% fees",
-    h1: ["Start a newsletter people ", "pay", " to read."],
-    lead: "Write it, publish it on your own website, grow it with referrals and Boosts, and earn from paid subscriptions and sponsors. Every payment goes straight to your Stripe. NovaMail takes nothing.",
+    eyebrow: "All-in-one creator platform · 0% fees",
+    h1: ["Newsletter, podcast, e-mail marketing and community in ", "one place", "."],
+    lead: "Send newsletters and e-mail campaigns, host your podcast, run a community on your own website, automate, grow with referrals and Boosts, and get paid by readers and sponsors. Every payment goes straight to your Stripe. NovaMail takes 0%.",
+    offers: [["Newsletter", "/features"], ["Podcast", "/features"], ["E-mail marketing", "/email-marketing"], ["Community", "/features"], ["Website", "/features"], ["Paid subscriptions", "/monetization"], ["Sponsorships", "/monetization"], ["Digital products", "/monetization"], ["Referrals & Boosts", "/features"], ["Automations", "/email-marketing"], ["And much more →", "/features"]] as [string, string][],
     placeholder: "you@yourname.com",
     start: "Get started →",
     micro: ["Free to set up", "Card only when you pick a plan", "Unlimited subscribers"],
@@ -63,9 +64,10 @@ const T = {
     business: ["Running a store or a business instead?", "NovaMail also sends promotions, abandoned-cart and order e-mails for Shopify, WooCommerce, Hotmart and Kiwify.", "/email-marketing", "See e-mail marketing for businesses →"],
   },
   pt: {
-    eyebrow: "Plataforma de newsletter · 0% de taxa",
-    h1: ["Crie uma newsletter que as pessoas ", "pagam", " para ler."],
-    lead: "Escreva, publique no seu próprio site, cresça com indicações e Boosts e ganhe com assinaturas pagas e patrocínios. Todo pagamento cai direto na sua Stripe. O NovaMail não fica com nada.",
+    eyebrow: "Plataforma tudo-em-um para criadores · 0% de taxa",
+    h1: ["Newsletter, podcast, e-mail marketing e comunidade em ", "um só lugar", "."],
+    lead: "Envie newsletters e campanhas de e-mail, hospede seu podcast, tenha uma comunidade no seu próprio site, automatize, cresça com indicações e Boosts e receba de leitores e patrocinadores. Todo pagamento cai direto na sua Stripe. O NovaMail fica com 0%.",
+    offers: [["Newsletter", "/pt/recursos"], ["Podcast", "/pt/recursos"], ["E-mail marketing", "/pt/email-marketing"], ["Comunidade", "/pt/recursos"], ["Site próprio", "/pt/recursos"], ["Assinatura paga", "/pt/monetizar"], ["Patrocínios", "/pt/monetizar"], ["Produtos digitais", "/pt/monetizar"], ["Indicações e Boosts", "/pt/recursos"], ["Automações", "/pt/email-marketing"], ["E muito mais →", "/pt/recursos"]] as [string, string][],
     placeholder: "voce@seunome.com",
     start: "Começar agora →",
     micro: ["Configuração grátis", "Cartão só ao escolher o plano", "Assinantes ilimitados"],
@@ -117,8 +119,7 @@ const T = {
 };
 
 export const HOME2_CSS = `
-:root{--nh-acc:#2846E8;--nh-acc-soft:#E8ECFE;--nh-ok:#0F8A5F;--nh-ok-soft:#E3F4EC;--nh-hi:#F2C94C;--nh-ink:#14181F;--nh-paper:#F6F7F4}
-@media(prefers-color-scheme:dark){:root{--nh-acc:#7D93FF;--nh-acc-soft:#1C2340;--nh-ok:#4CC796;--nh-ok-soft:#13291F;--nh-hi:#E8C25A;--nh-ink:#EEF0F3;--nh-paper:#0E1116}}
+:root{--nh-acc:#7D93FF;--nh-acc-soft:#1C2340;--nh-ok:#4CC796;--nh-ok-soft:#13291F;--nh-hi:#E8C25A;--nh-ink:#EEF0F3;--nh-paper:#0E1116}
 .nh-k{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--nh-acc);margin:0}
 .nh-sub{color:var(--mut);font-size:18px;max-width:60ch;margin:0}
 main section.nh{padding:64px 0 0}
@@ -126,14 +127,15 @@ main section.nh{padding:64px 0 0}
 main .nh-head h2,.nh-final h2{font-size:clamp(28px,4vw,42px);line-height:1.08;letter-spacing:-.03em;font-weight:800;margin:0;text-wrap:balance}
 .nh-hero{display:grid;gap:44px;grid-template-columns:1.05fr .95fr;align-items:center;padding:48px 0 36px}
 @media(max-width:940px){.nh-hero{grid-template-columns:1fr}}
-.nh-hero h1{font-size:clamp(40px,6vw,66px);line-height:1;letter-spacing:-.035em;font-weight:800;margin:14px 0 0;text-wrap:balance}
+.nh-hero h1{font-size:clamp(36px,5.2vw,60px);line-height:1;letter-spacing:-.035em;font-weight:800;margin:14px 0 0;text-wrap:balance}
 .nh-hero h1 mark{background:none;color:var(--nh-acc);position:relative;white-space:nowrap}
 .nh-hero h1 mark::after{content:"";position:absolute;left:0;right:0;bottom:.04em;height:.14em;background:var(--nh-hi);z-index:-1;border-radius:2px}
 .nh-hero .nh-sub{margin-top:18px}
+.nh-offers{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0;padding:0}.nh-offers a{display:inline-block;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:14px;font-weight:650;text-decoration:none}.nh-offers li:nth-child(-n+4) a{border-color:color-mix(in srgb,var(--nh-acc) 55%,transparent);background:var(--nh-acc-soft);color:var(--nh-ink)}.nh-offers a:hover{border-color:var(--nh-acc);opacity:1}
 .nh-form{display:flex;gap:8px;margin-top:26px;max-width:500px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px}
 .nh-form input{flex:1;min-width:0;border:0;background:transparent;color:var(--fg);font:500 16px inherit;font-family:inherit;padding:0 12px;outline:none}
 .nh-form button,.nh-btn{display:inline-flex;align-items:center;justify-content:center;height:46px;padding:0 20px;border-radius:12px;border:0;background:var(--nh-acc);color:#fff;font:650 15px/1 inherit;font-family:inherit;text-decoration:none;cursor:pointer;white-space:nowrap}
-@media(prefers-color-scheme:dark){.nh-form button,.nh-btn{color:#0B0F1F}}
+.nh-form button,.nh-btn{color:#0B0F1F}
 .nh-form:focus-within{border-color:var(--nh-acc)}
 .nh-form button:focus-visible,.nh-btn:focus-visible,.nh-tabs button:focus-visible,.nh-seg button:focus-visible{outline:3px solid color-mix(in srgb,var(--nh-acc) 55%,transparent);outline-offset:2px}
 @media(max-width:480px){.nh-form{flex-direction:column}.nh-form input{height:46px}}
@@ -248,7 +250,7 @@ export function home2(l: L) {
   const t = T[l];
   const [a, b, c] = t.h1;
   const heroHtml = `<div class="nh-hero">
-<div><p class="nh-k">${esc(t.eyebrow)}</p><h1>${esc(a)}<mark>${esc(b)}</mark>${esc(c)}</h1><p class="nh-sub">${esc(t.lead)}</p>${form(l, "nh-email-top")}
+<div><p class="nh-k">${esc(t.eyebrow)}</p><h1>${esc(a)}<mark>${esc(b)}</mark>${esc(c)}</h1><ul class="nh-offers">${t.offers.map(([n, h]) => `<li><a href="${h}">${esc(n)}</a></li>`).join("")}</ul><p class="nh-sub">${esc(t.lead)}</p>${form(l, "nh-email-top")}
 <div class="nh-micro">${t.micro.map((m) => `<span>${esc(m)}</span>`).join("")}</div>
 <p class="nh-alt">${esc(t.alt[0])} <a href="${l === "en" ? "/how-it-works" : "/pt/como-funciona"}">${esc(t.alt[1])}</a></p></div>
 <div class="nh-stage" aria-hidden="true"><div class="nh-orbit"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="nh-scene">

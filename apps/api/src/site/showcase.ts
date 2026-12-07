@@ -9,13 +9,14 @@ type L = "en" | "pt";
 const e = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const HOOKS: Record<L, [string[], string[]]> = {
+  // Band 1 = everything NovaMail does (people must see it is far more than a newsletter). Band 2 = reasons to sign up.
   en: [
-    ["Start your newsletter today", "Keep 100% of what you earn", "Unlimited subscribers from $12", "0% fees on paid subscriptions", "Your first edition can go out tonight", "Website, podcast and newsletter in one place"],
-    ["Get paid by sponsors", "Grow with referrals", "Sell guides and templates", "Your own domain in one click", "Readers pay you directly", "Move your list in 3 minutes"],
+    ["Newsletter", "Podcast", "E-mail marketing", "Community", "Your own website", "Paid subscriptions", "Sponsorships", "Digital products", "Referrals & Boosts", "Automations", "And much more"],
+    ["Start today from $12", "Keep 100% of what you earn", "0% fees on paid subscriptions", "Unlimited subscribers", "Your first edition can go out tonight", "Move your list in 3 minutes"],
   ],
   pt: [
-    ["Crie sua newsletter hoje", "Fique com 100% do que ganhar", "Assinantes ilimitados a partir de US$12", "0% de taxa na assinatura paga", "Sua primeira edição pode sair hoje", "Site, podcast e newsletter num lugar só"],
-    ["Receba de patrocinadores", "Cresça com indicações", "Venda guias e modelos", "Seu domínio em um clique", "O leitor paga direto a você", "Traga sua lista em 3 minutos"],
+    ["Newsletter", "Podcast", "E-mail marketing", "Comunidade", "Seu próprio site", "Assinatura paga", "Patrocínios", "Produtos digitais", "Indicações e Boosts", "Automações", "E muito mais"],
+    ["Comece hoje por US$12", "Fique com 100% do que ganhar", "0% de taxa na assinatura paga", "Assinantes ilimitados", "Sua primeira edição pode sair hoje", "Traga sua lista em 3 minutos"],
   ],
 };
 
@@ -33,8 +34,8 @@ export const HOOK_CSS = `
 .hm-set{display:flex;align-items:center;flex:none}
 .hm-i{font:800 clamp(30px,5.2vw,68px)/1.05 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.035em;white-space:nowrap;padding:0 .35em}
 .hm-i.o{color:transparent;-webkit-text-stroke:1.5px var(--fg)}
-.hm-d{font-size:clamp(18px,2.4vw,30px);color:var(--accent,#2846E8);padding:0 .3em}
-.hm:hover .hm-i:not(.o){color:var(--accent,#2846E8)}
+.hm-d{font-size:clamp(18px,2.4vw,30px);color:var(--acc);padding:0 .3em}
+.hm:hover .hm-i:not(.o){color:var(--acc)}
 @media(prefers-reduced-motion:no-preference){.hm-track{animation:hmgo 48s linear infinite}.hm.r .hm-track{animation-direction:reverse;animation-duration:56s}.hm:hover .hm-track,.hm:focus-visible .hm-track{animation-play-state:paused}@keyframes hmgo{to{transform:translateX(-50%)}}}
 `;
 

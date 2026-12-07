@@ -496,7 +496,7 @@ describe("public site (SEO/GEO)", () => {
   it("serves server-rendered, crawlable pages with structured data", async () => {
     const home = await get("/");
     expect(home.type).toContain("text/html");
-    expect(home.text).toContain("Start a newsletter people <mark>pay</mark> to read.");
+    expect(home.text).toContain("Newsletter, podcast, e-mail marketing and community in <mark>one place</mark>.");
     expect(home.text.match(/<h1/g)?.length).toBe(1);
     expect(home.text).toContain('"@type":"FAQPage"');
     expect(home.text).toContain('"@type":"SoftwareApplication"');

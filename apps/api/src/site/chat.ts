@@ -5,22 +5,22 @@ if(window.__nmChat)return;window.__nmChat=1;
 var d=document,pt=(d.documentElement.lang||"").toLowerCase().indexOf("pt")===0;
 var T=pt?{open:"Ajuda",title:"Suporte NovaMail",sub:"Respostas na hora · ou e-mail contato@novaemail.online",hi:"Oi! Sou o assistente do NovaMail. Posso explicar planos, como criar sua newsletter, assinatura paga, domínio e mais. Como posso ajudar?",ph:"Escreva sua pergunta…",send:"Enviar",think:"Pensando…",err:"Não consegui responder agora. Escreva para contato@novaemail.online.",chips:["Como começo?","Quanto custa?","Como recebo pagamentos?","Como conecto meu domínio?"],more:"Saiba mais",close:"Fechar",email:"Prefere e-mail? contato@novaemail.online"}
 :{open:"Help",title:"NovaMail support",sub:"Instant answers · or e-mail contato@novaemail.online",hi:"Hi! I'm NovaMail's assistant. I can explain plans, how to start your newsletter, paid subscriptions, domains and more. How can I help?",ph:"Type your question…",send:"Send",think:"Thinking…",err:"I couldn't answer right now. Please e-mail contato@novaemail.online.",chips:["How do I start?","How much does it cost?","How do I get paid?","How do I connect my domain?"],more:"More",close:"Close",email:"Prefer e-mail? contato@novaemail.online"};
-var css=".nmc-b{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:80;display:flex;align-items:center;gap:8px;height:50px;padding:0 18px 0 14px;border-radius:99px;border:0;background:#2846E8;color:#fff;font:650 15px/1 ui-sans-serif,system-ui,-apple-system,sans-serif;box-shadow:0 14px 40px -12px rgba(40,70,232,.6);cursor:pointer}"
+var css=".nmc-b{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:80;display:flex;align-items:center;gap:8px;height:50px;padding:0 18px 0 14px;border-radius:99px;border:0;background:#7D93FF;color:#0E1116;font:650 15px/1 ui-sans-serif,system-ui,-apple-system,sans-serif;box-shadow:0 14px 40px -12px rgba(40,70,232,.6);cursor:pointer}"
 +".nmc-b:focus-visible,.nmc-p button:focus-visible,.nmc-p textarea:focus-visible{outline:3px solid rgba(40,70,232,.45);outline-offset:2px}"
 +".nmc-b svg{width:22px;height:22px}"
 +".nmc-p{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:81;width:min(380px,calc(100vw - 24px));height:min(560px,calc(100vh - 120px));display:flex;flex-direction:column;background:var(--card,#fff);color:var(--fg,#18181b);border:1px solid var(--line,#e4e4e7);border-radius:18px;box-shadow:0 30px 80px -24px rgba(9,9,11,.45);overflow:hidden;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}"
 +".nmc-p[hidden]{display:none}"
-+".nmc-h{display:flex;align-items:center;gap:10px;padding:14px 16px;background:#14181F;color:#F6F7F4}.nmc-h b{display:block;font-size:15px}.nmc-h small{opacity:.7;font-size:12px}.nmc-h button{margin-left:auto;background:none;border:0;color:inherit;font-size:20px;cursor:pointer;line-height:1;padding:4px}"
++".nmc-h{display:flex;align-items:center;gap:10px;padding:14px 16px;background:#0B0E13;color:#EEF0F3;border-bottom:1px solid #262C36}.nmc-h b{display:block;font-size:15px}.nmc-h small{opacity:.7;font-size:12px}.nmc-h button{margin-left:auto;background:none;border:0;color:inherit;font-size:20px;cursor:pointer;line-height:1;padding:4px}"
 +".nmc-dot{width:9px;height:9px;border-radius:50%;background:#4CC796;flex:none}"
 +".nmc-m{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}"
 +".nmc-m .u,.nmc-m .a{max-width:86%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}"
-+".nmc-m .u{align-self:flex-end;background:#2846E8;color:#fff;border-bottom-right-radius:4px}"
-+".nmc-m .a{align-self:flex-start;background:var(--accent-soft,#f4f4f5);border-bottom-left-radius:4px}"
-+".nmc-m .a a{color:#2846E8;font-weight:600}"
++".nmc-m .u{align-self:flex-end;background:#7D93FF;color:#0E1116;border-bottom-right-radius:4px}"
++".nmc-m .a{align-self:flex-start;background:var(--soft,#f4f4f5);border-bottom-left-radius:4px}"
++".nmc-m .a a{color:#7D93FF;font-weight:600}"
 +".nmc-m .s{align-self:flex-start;font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px}.nmc-m .s a{color:inherit;opacity:.75;border:1px solid var(--line,#e4e4e7);border-radius:99px;padding:3px 9px;text-decoration:none}"
 +".nmc-c{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 10px}.nmc-c button{font:600 13px inherit;font-family:inherit;border:1px solid var(--line,#e4e4e7);background:var(--card,#fff);color:inherit;border-radius:99px;padding:6px 11px;cursor:pointer}"
 +".nmc-f{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line,#e4e4e7)}.nmc-f textarea{flex:1;min-width:0;resize:none;height:44px;border:1px solid var(--line,#e4e4e7);border-radius:12px;padding:10px 12px;font:inherit;background:var(--bg,#fff);color:inherit}"
-+".nmc-f button{border:0;border-radius:12px;background:#2846E8;color:#fff;font:650 14px inherit;font-family:inherit;padding:0 16px;cursor:pointer}.nmc-f button:disabled{opacity:.5}"
++".nmc-f button{border:0;border-radius:12px;background:#7D93FF;color:#0E1116;font:650 14px inherit;font-family:inherit;padding:0 16px;cursor:pointer}.nmc-f button:disabled{opacity:.5}"
 +".nmc-e{font-size:12px;opacity:.7;padding:0 14px 10px;user-select:all}"
 +"@media(prefers-reduced-motion:no-preference){.nmc-p:not([hidden]){animation:nmcin .25s ease-out}@keyframes nmcin{from{opacity:0;transform:translateY(10px)}}}";
 var st=d.createElement("style");st.textContent=css;d.head.appendChild(st);

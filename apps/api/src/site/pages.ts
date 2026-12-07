@@ -78,8 +78,8 @@ const HOW = steps([
 export const PAGES: Page[] = [
   {
     path: "/",
-    title: "NovaMail — Newsletter platform with 0% fees, from $12/month",
-    description: "Start a newsletter, publish it on your own website, grow with referrals and Boosts, and earn from paid subscriptions and sponsors with 0% fees. Unlimited subscribers from $12/mo.",
+    title: "NovaMail — Newsletter, podcast & e-mail marketing with 0% fees",
+    description: "Newsletter, podcast, e-mail marketing, community and your own website in one place. Grow with referrals and Boosts, earn from subscriptions and sponsors with 0% fees. From $12/mo.",
     h1: "Start a newsletter people pay to read.",
     lead: DEFINITION.en,
     alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "en-NZ": "/nz", "pt-BR": "/pt/" },
@@ -90,8 +90,8 @@ export const PAGES: Page[] = [
   {
     path: "/pt/",
     lang: "pt-BR",
-    title: "NovaMail — Plataforma de newsletter com 0% de taxa, desde US$12/mês",
-    description: "Crie sua newsletter, publique no seu site, cresça com indicações e Boosts e ganhe com assinatura paga e patrocínios com 0% de taxa. Assinantes ilimitados a partir de US$12/mês.",
+    title: "NovaMail — Newsletter, podcast e e-mail marketing com 0% de taxa",
+    description: "Newsletter, podcast, e-mail marketing, comunidade e site próprio num lugar só. Cresça com indicações e Boosts e ganhe com assinatura e patrocínio com 0% de taxa. Desde US$12/mês.",
     h1: "Crie uma newsletter que as pessoas pagam para ler.",
     lead: DEFINITION.pt,
     alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "en-NZ": "/nz", "pt-BR": "/pt/" },
