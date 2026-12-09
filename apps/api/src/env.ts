@@ -36,6 +36,13 @@ export interface Env {
   APP_URL?: string;
   /** Old dashboard host (app.novamail.nexaclouds.online): keeps the dashboard, /api, /d/ and email images working; public pages 301 to APP_URL. */
   LEGACY_APP_HOST?: string;
+  /** Newsletter websites on customers' own domains (Cloudflare for SaaS on the APP_URL zone). */
+  CF_SAAS_TOKEN?: string;
+  /** Set in tests: never ping IndexNow. */
+  INDEXNOW_DISABLED?: string;
+  CF_SAAS_ZONE_ID?: string;
+  /** CNAME target customers point their domain to, e.g. sites.novaemail.online. */
+  SITES_CNAME_TARGET?: string;
   ASSETS?: Fetcher;
 
   // Secrets (wrangler secret put ...)
@@ -48,7 +55,10 @@ export interface Env {
   /** Workers AI (free daily allocation on the free plan). */
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<any> };
   OWNER_TOKEN: string; // platform-owner token for /admin routes
+  /** PBKDF2 hash of the owner password for /dashboard ("pbkdf2$<iterations>$<salt b64>$<hash b64>"). */
+  DASHBOARD_PASSWORD_HASH?: string;
   STRIPE_SECRET_KEY?: string;
+  /** Connect client id (ca_…): lets creators connect a Stripe account they already have (OAuth). Optional. */
   STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_PRICE_STARTER?: string;
   STRIPE_PRICE_STARTER_YEAR?: string;

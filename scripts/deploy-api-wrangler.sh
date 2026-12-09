@@ -21,6 +21,8 @@ c = pathlib.Path(sys.argv[1])
 print(json.dumps({
   "ENCRYPTION_KEY": (c / "encryption-key").read_text().strip(),
   "OWNER_TOKEN": (c / "owner-token").read_text().strip(),
+  # Owner /dashboard password: only its PBKDF2 hash goes to the Worker (plain text stays in ~/.config/novamail/dashboard-senha, 600).
+  **({"DASHBOARD_PASSWORD_HASH": (lambda pw, salt: "pbkdf2$100000$%s$%s" % (__import__("base64").b64encode(salt).decode(), __import__("base64").b64encode(__import__("hashlib").pbkdf2_hmac("sha256", pw.encode(), salt, 100000)).decode()))((c / "dashboard-senha").read_text().strip(), __import__("os").urandom(16))} if (c / "dashboard-senha").exists() else {}),
   **({"POSTAL_ADMIN_TOKEN": sys.argv[2].strip()} if sys.argv[2].strip() else {}),
   "POSTAL_WEBHOOK_PUBLIC_KEY": (c / "signing.pub").read_text(),
   # Stripe publishable key (public by design) for the embedded Checkout.
@@ -42,7 +44,14 @@ rm -f "$CONF/.worker-secrets.json"
 echo "▶ saúde"
 for _ in $(seq 1 30); do
   code=$(curl -s -o /tmp/nm-health -w '%{http_code}' https://api.novamail.nexaclouds.online/health || true)
-  [ "$code" = 200 ] && grep -q "\"version\"" /tmp/nm-health && { cat /tmp/nm-health; echo; echo "✓ API no ar"; node ../../scripts/indexnow.mjs || true; exit 0; }
+  if [ "$code" = 200 ] && grep -q "\"version\"" /tmp/nm-health; then
+    cat /tmp/nm-health; echo; echo "✓ API no ar"
+    # Customers' own domains reach the Worker through the */* route (fallback origin sites.novaemail.online).
+    sc=$(curl -s -o /dev/null -w '%{http_code}' https://sites.novaemail.online/health || true)
+    if [ "$sc" = 200 ]; then echo "✓ domínios de clientes (sites.novaemail.online) respondendo"; else echo "⚠ sites.novaemail.online respondeu $sc: confira a rota */* no wrangler.jsonc"; fi
+    node ../../scripts/indexnow.mjs || true
+    exit 0
+  fi
   sleep 5
 done
 echo "✗ /health não respondeu 200"; exit 1

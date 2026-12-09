@@ -30,6 +30,7 @@ export function Team() {
     <>
       <PageTitle>{L.title}</PageTitle>
       <p className="-mt-3 mb-6 text-sm text-zinc-500">{L.lead}</p>
+      {d?.role === "owner" && <ContactEmail />}
       {canManage && (
         <Card className="mb-6">
           <form className="flex flex-wrap gap-2" onSubmit={(e) => (e.preventDefault(), invite.mutate())}>
@@ -72,5 +73,28 @@ export function Team() {
         </Card>
       )}
     </>
+  );
+}
+
+// Where NovaMail sends this account's notices (website live, rewards to deliver, billing, sending problems).
+function ContactEmail() {
+  const qc = useQueryClient();
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api("/me") });
+  const cur: string = me.data?.account?.email ?? "";
+  const [v, setV] = useState<string | null>(null);
+  const save = useMutation({ mutationFn: () => api("/me", { method: "PATCH", body: { email: v } }), onSuccess: () => (setV(null), qc.invalidateQueries({ queryKey: ["me"] })) });
+  const C = pt
+    ? { title: "E-mail de avisos da conta", lead: "Para onde o NovaMail manda os avisos da conta: site no ar, prêmios para entregar, cobrança e problemas de envio. Não muda o login de ninguém. O endereço antigo recebe um aviso da troca.", save: "Salvar", done: "Salvo. Os dois endereços receberam um aviso." }
+    : { title: "Account notices e-mail", lead: "Where NovaMail sends account notices: website live, rewards to deliver, billing and sending problems. It doesn't change anyone's login. The old address is told about the change.", save: "Save", done: "Saved. Both addresses got a notice." };
+  return (
+    <Card title={<span className="flex items-center gap-2"><Mail size={15} /> {C.title}</span>} className="mb-6">
+      <p className="mb-3 text-sm text-zinc-500">{C.lead}</p>
+      <form className="flex flex-wrap gap-2" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
+        <Input required type="email" value={v ?? cur} onChange={(e) => setV(e.target.value)} className="min-w-[240px] flex-1" />
+        <Button disabled={save.isPending || v === null || v.trim().toLowerCase() === cur}>{save.isPending ? "…" : C.save}</Button>
+      </form>
+      {save.isSuccess && <p className="mt-2 text-sm text-emerald-600">{C.done}</p>}
+      <ErrorText error={save.error} />
+    </Card>
   );
 }

@@ -161,7 +161,7 @@ ai.post("/funnel", async (c) => {
           html: `<p>${para(String(txt).slice(0, 700))}</p>`,
         })),
         { id: uid(), type: "button" as const, text: String(st.cta || "Learn more").slice(0, 40), href: b.data.cta_url ?? "https://example.com" },
-        { id: uid(), type: "footer" as const, html: "Sent with NovaMail", unsubscribe: true },
+        { id: uid(), type: "footer" as const, html: "You are receiving this email because you subscribed.", unsubscribe: true },
       ],
     };
     const built = buildTemplate({ name: tplName, design });

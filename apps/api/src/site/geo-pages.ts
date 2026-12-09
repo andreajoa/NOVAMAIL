@@ -10,6 +10,7 @@ const FIVE_COUNTRY_ALT = {
   "en-CA": "/ca",
   "en-GB": "/uk",
   "en-AU": "/au",
+  "en-NZ": "/nz",
   "pt-BR": "/pt/",
 };
 
@@ -108,6 +109,37 @@ ${pricingCards("en")}</section>`,
       ["How does NovaMail help meet Australian Spam Act 2003 rules?", "ACMA strictly enforces consent records and no-login unsubscribes within 5 business days. NovaMail logs opt-in proof on signup forms and processes every unsubscribe instantaneously with zero login walls."],
       ["Does Smart Send Time work across Australian states?", "Yes. NovaMail learns each individual contact's historical open hour and delivers within the next 24 hours at their personal peak engagement window."],
       ["Can I connect my .com.au domain without breaking Google Workspace or Microsoft 365?", "Yes. NovaMail uses an isolated sending subdomain such as mail.yourbusiness.com.au so your existing MX records and staff inboxes are never modified."],
+    ],
+  },
+  {
+    path: "/nz",
+    lang: "en-NZ",
+    priority: 0.9,
+    alternates: FIVE_COUNTRY_ALT,
+    title: "Newsletter & Email Marketing Platform NZ (UEMA 2007) | NovaMail",
+    description: "Start a newsletter or run e-mail marketing from New Zealand: consent records, one-click unsubscribe, your .co.nz domain in one click, 0% fees on paid subscriptions, from $12 USD/mo.",
+    h1: "Newsletter and e-mail marketing for New Zealand, ready for the Unsolicited Electronic Messages Act",
+    lead: "Write a newsletter, publish it on your .co.nz website, grow it and get paid, or e-mail your customers. Consent proof and instant unsubscribe are built in, and you never pay per subscriber.",
+    tldr: "NovaMail is a newsletter and e-mail marketing platform that New Zealand creators and businesses can use from $12 USD/month with unlimited subscribers. It records consent for every sign-up, adds a working one-click unsubscribe to every marketing e-mail and honours it instantly, which supports the three rules of the Unsolicited Electronic Messages Act 2007 (consent, accurate sender information and a functional unsubscribe) enforced by the Department of Internal Affairs.",
+    body: `<section><h2>The three rules of the Unsolicited Electronic Messages Act 2007</h2>
+<div class="tbl-wrap"><table><thead><tr><th>UEMA rule</th><th>What senders must do</th><th>How NovaMail helps</th></tr></thead><tbody>
+<tr><th>1. Consent</th><td>Have express, inferred or deemed consent before sending commercial e-mail</td><td>Sign-up forms and pop-ups with double opt-in store the date, time and form for every subscriber</td></tr>
+<tr><th>2. Identify</th><td>Include accurate information about who sent the message and how to contact them</td><td>Your verified .co.nz sending domain (SPF, DKIM, DMARC) and a reusable footer with your business details</td></tr>
+<tr><th>3. Unsubscribe</th><td>Offer a working unsubscribe and honour it within 5 working days</td><td>One-click unsubscribe link and header in every marketing e-mail, processed immediately</td></tr>
+</tbody></table></div></section>
+<section><h2>Built for New Zealand creators and businesses</h2>
+<div class="grid">
+  <div class="card"><h3>Your .co.nz domain in one click</h3><p>Connect Cloudflare, GoDaddy, Hostinger and other providers in one click, or get the exact records for any New Zealand registrar.</p></div>
+  <div class="card"><h3>Paid newsletter with 0% fees</h3><p>Readers pay through your own Stripe account. NovaMail takes nothing from subscriptions, sponsorships or products.</p></div>
+  <div class="card"><h3>Privacy Act 2020</h3><p>Export, correct or delete a subscriber in seconds, and see exactly where every consent came from.</p></div>
+</div></section>
+<section><h2>What it costs</h2>
+${savingsCalculator("en")}
+${pricingCards("en")}</section>`,
+    faq: [
+      ["Is NovaMail compliant with New Zealand's anti-spam law?", "NovaMail gives you the tools the Unsolicited Electronic Messages Act 2007 asks for: consent records for every sign-up, accurate sender details on your own domain, and a working unsubscribe processed immediately. You remain responsible for only e-mailing people who agreed."],
+      ["Can I pay in NZD?", "Plans are billed in US dollars through Stripe: Starter $12, Pro $25 and Scale $79 a month, with unlimited subscribers. Your bank converts the charge."],
+      ["Can my readers pay in NZD?", "Yes. Paid subscriptions and products are sold through your own Stripe account, so you set prices in NZD if your Stripe account supports it."],
     ],
   },
 ];

@@ -1,6 +1,7 @@
 // Signup forms: embeddable inline form, popup (delay/scroll/exit-intent) and hosted landing
 // page — with bot protection (honeypot, time-trap, rate limits), double opt-in, custom CRM fields,
 // lead magnet delivery, funnel triggers, and consent proof.
+import { needsBadge } from "../lib/branding";
 import { DEFAULT_FORM, escHtml, formCss, formHtml, type CustomFormField, type FormConfig } from "@novamail/email";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -11,6 +12,9 @@ import { sendOne } from "./emails";
 import { applyTags, onAudienceJoin, onFormSubmitted } from "./funnels";
 import { emit } from "../lib/events";
 import { normalizePhone, setConsent } from "./messaging";
+import { recordReferral } from "../lib/growth";
+import { sendSystemEmail } from "../lib/system-mail";
+import { handleRecommendationSignup, recommendationsAfterSignup } from "./growth-public";
 
 const PENDING_TTL = 7 * 86_400_000;
 const hex = z.string().regex(/^#[0-9a-fA-F]{3,8}$/);
@@ -51,10 +55,10 @@ const formInput = z.object({
   config: configSchema.default(DEFAULT_FORM as any),
 });
 
-interface FormRow { id: string; account_id: string; name: string; kind: string; audience_id: string; config: string; double_optin: number; status: string }
+export interface FormRow { id: string; account_id: string; name: string; kind: string; audience_id: string; config: string; double_optin: number; status: string }
 
 /** The sender must be on a verified domain of the account (same rule as /emails). */
-async function assertSender(env: Env, accountId: string, from?: string) {
+export async function assertSender(env: Env, accountId: string, from?: string) {
   const addr = from?.match(/<([^>]+)>/)?.[1] ?? from;
   const domain = addr?.split("@")[1]?.toLowerCase();
   if (!domain) throw errors.validation("Double opt-in needs a `config.from` address on one of your verified domains.");
@@ -139,23 +143,23 @@ export function embedSnippets(env: Env, id: string) {
 
 export const publicForms = new Hono<AppEnv>();
 
-async function hit(env: Env, key: string, limit: number, windowMs = 60_000) {
+export async function hit(env: Env, key: string, limit: number, windowMs = 60_000) {
   const w = Math.floor(Date.now() / windowMs);
   const r = await env.DB.prepare("INSERT INTO rate_limits (key_id, window, count) VALUES (?,?,1) ON CONFLICT(key_id, window) DO UPDATE SET count = count + 1 RETURNING count").bind(key, w).first<{ count: number }>();
   return (r?.count ?? 0) <= limit;
 }
 
-async function loadForm(env: Env, id: string) {
+export async function loadForm(env: Env, id: string) {
   const f = await env.DB.prepare("SELECT f.*, a.status AS account_status, a.plan FROM forms f JOIN accounts a ON a.id = f.account_id WHERE f.id = ?").bind(id).first<FormRow & { account_status: string; plan: string }>();
   if (!f || f.status !== "active" || f.account_status !== "active") return null;
   return { ...f, cfg: { ...DEFAULT_FORM, ...(JSON.parse(f.config) as FormConfig) } };
 }
 
-const pageShell = (title: string, body: string, nonce: string, extraCss = "", lang = "en") =>
+export const pageShell = (title: string, body: string, nonce: string, extraCss = "", lang = "en") =>
   `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(title)}</title><meta name="robots" content="noindex">
 <style nonce="${nonce}">html,body{margin:0;min-height:100%}body{display:grid;place-items:center;min-height:100vh;padding:20px;background:#f4f4f5;font:15px/1.6 ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#09090b}@media(prefers-color-scheme:dark){body{background:#09090b;color:#fafafa}}.box{max-width:440px;background:#fff;color:#09090b;border-radius:16px;padding:28px;box-shadow:0 30px 80px -30px rgba(0,0,0,.4)}.box button,.box a.dl{font:inherit;font-weight:600;background:#09090b;color:#fff;border:0;border-radius:10px;padding:12px 18px;cursor:pointer;text-decoration:none;display:inline-block}${extraCss}</style></head><body>${body}</body></html>`;
 
-function htmlResponse(html: string, nonce: string, status = 200) {
+export function htmlResponse(html: string, nonce: string, status = 200) {
   return new Response(html, {
     status,
     headers: {
@@ -172,7 +176,7 @@ publicForms.get("/:id{frm_[A-Za-z0-9_-]+}", async (c) => {
   const nonce = randomToken(12);
   if (!f) return htmlResponse(pageShell("Form not available", `<div class="box"><h1>Form not available</h1><p>This form is paused or no longer exists.</p></div>`, nonce), nonce, 404);
   await c.env.DB.prepare("UPDATE forms SET views = views + 1 WHERE id = ?").bind(f.id).run();
-  const body = `${formHtml(f.cfg, { action: `/f/${f.id}/submit`, branding: f.plan === "free" })}<script nonce="${nonce}">${CLIENT_JS}NM.bind(document.querySelector('.nm-card'),${JSON.stringify(`/f/${f.id}/submit`)},${JSON.stringify({ success: f.cfg.success, redirect: f.cfg.redirect_url ?? null, lead_magnet: !f.double_optin ? (f.cfg.lead_magnet_url ?? null) : null })});</script>`;
+  const body = `${formHtml(f.cfg, { action: `/f/${f.id}/submit`, branding: needsBadge(f.plan) })}<script nonce="${nonce}">${CLIENT_JS}NM.bind(document.querySelector('.nm-card'),${JSON.stringify(`/f/${f.id}/submit`)},${JSON.stringify({ success: f.cfg.success, redirect: f.cfg.redirect_url ?? null, lead_magnet: !f.double_optin ? (f.cfg.lead_magnet_url ?? null) : null })});</script>`;
   return htmlResponse(pageShell(f.cfg.title, body, nonce, formCss(f.cfg)), nonce);
 });
 
@@ -189,7 +193,7 @@ publicForms.get("/:id{frm_[A-Za-z0-9_-]+}/card", async (c) => {
       redirect: f.cfg.redirect_url ?? null,
       lead_magnet: !f.double_optin ? (f.cfg.lead_magnet_url ?? null) : null,
       css: formCss(f.cfg),
-      html: formHtml(f.cfg, { action: `${c.env.PUBLIC_URL}/f/${f.id}/submit`, closable: popup, branding: f.plan === "free" }),
+      html: formHtml(f.cfg, { action: `${c.env.PUBLIC_URL}/f/${f.id}/submit`, closable: popup, branding: needsBadge(f.plan) }),
     },
     200,
     { "cache-control": "public, max-age=60" },
@@ -240,9 +244,11 @@ const submitSchema = z.object({
   website: z.string().max(200).optional(),
   t: z.coerce.number().optional(),
   page: z.string().max(500).optional(),
+  // Referral code from the newsletter website link (?ref=...).
+  ref: z.string().regex(/^[a-zA-Z0-9]{4,16}$/).optional().or(z.literal("").transform(() => undefined)),
 });
 
-interface SubscribedPerson {
+export interface SubscribedPerson {
   email: string;
   first_name?: string;
   last_name?: string;
@@ -250,6 +256,10 @@ interface SubscribedPerson {
   company?: string;
   custom_fields?: Record<string, string>;
   sms_consent?: boolean;
+  /** Referral code of whoever invited this person. */
+  ref?: string;
+  /** Recommendation that brought this person (another newsletter recommended this one). */
+  rec?: string;
 }
 
 publicForms.post("/:id{frm_[A-Za-z0-9_-]+}/submit", async (c) => {
@@ -301,43 +311,63 @@ publicForms.post("/:id{frm_[A-Za-z0-9_-]+}/submit", async (c) => {
     company: b.data.company?.trim() || undefined,
     custom_fields: Object.keys(customFields).length ? customFields : undefined,
     sms_consent: !!(phone && b.data.sms_consent),
+    ref: b.data.ref?.toLowerCase(),
   };
-  if (!f.double_optin) {
-    await subscribe(c.env, f, person, info, null);
-    return reply(200, f.cfg.success, f.cfg.lead_magnet_url ? { lead_magnet_url: f.cfg.lead_magnet_url } : {});
+  const r = await startSubscription(c.env, f, person, info);
+  if (r === "send_failed") return reply(503, "We couldn't send the confirmation email. Please try again later.");
+  const extra = r !== "pending" && f.cfg.lead_magnet_url ? { lead_magnet_url: f.cfg.lead_magnet_url } : {};
+  // Newsletter websites: right after signing up, offer the newsletters this one recommends (1 click each).
+  if (!wantsJson && !f.cfg.redirect_url) {
+    const page = await recommendationsAfterSignup(c.env, f, person.email, f.cfg.success, nonce).catch(() => null);
+    if (page) return htmlResponse(page, nonce);
   }
-  // Already a confirmed, subscribed member of this list: update profile fields/tags & return success.
-  const member = await c.env.DB.prepare("SELECT unsubscribed FROM contacts WHERE audience_id = ? AND email = ?").bind(f.audience_id, person.email).first<{ unsubscribed: number }>();
-  if (member && !member.unsubscribed) {
+  return reply(200, f.cfg.success, extra);
+});
+
+/**
+ * Adds the person right away (single opt-in) or e-mails the confirmation link (double opt-in).
+ * `forceConfirm` always asks for confirmation (used when another newsletter recommended this one).
+ */
+export async function startSubscription(env: Env, f: FormRow & { cfg: FormConfig }, person: SubscribedPerson, info: { ip: string; user_agent: string; page: string | null }, o: { forceConfirm?: boolean } = {}): Promise<"subscribed" | "member" | "pending" | "send_failed"> {
+  // Already a subscribed member of this list: update profile fields and say so.
+  const member = await env.DB.prepare("SELECT unsubscribed FROM contacts WHERE audience_id = ? AND email = ?").bind(f.audience_id, person.email).first<{ unsubscribed: number }>();
+  if (member && !member.unsubscribed && (f.double_optin || o.forceConfirm)) {
     if (person.company || person.custom_fields) {
       const now = Date.now();
-      await c.env.DB.prepare(
+      await env.DB.prepare(
         `INSERT INTO people_data (account_id, email, company, fields, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?5)
          ON CONFLICT(account_id, email) DO UPDATE SET company = COALESCE(?3, company), fields = json_patch(fields, ?4), updated_at = ?5`,
       ).bind(f.account_id, person.email, person.company ?? null, JSON.stringify(person.custom_fields ?? {}), now).run();
     }
-    return reply(200, f.cfg.success, f.cfg.lead_magnet_url ? { lead_magnet_url: f.cfg.lead_magnet_url } : {});
+    return "member";
+  }
+  if (!f.double_optin && !o.forceConfirm) {
+    await subscribe(env, f, person, info, null);
+    return "subscribed";
   }
   const token = randomToken(24);
   const now = Date.now();
-  await c.env.DB.prepare("INSERT INTO form_pending (token_hash, form_id, account_id, email, data, created_at, expires_at) VALUES (?,?,?,?,?,?,?)")
+  await env.DB.prepare("INSERT INTO form_pending (token_hash, form_id, account_id, email, data, created_at, expires_at) VALUES (?,?,?,?,?,?,?)")
     .bind(await sha256Hex(token), f.id, f.account_id, person.email, JSON.stringify({ person, info }), now, now + PENDING_TTL).run();
-  const link = `${c.env.PUBLIC_URL}/f/confirm/${token}`;
-  const principal: Principal = { accountId: f.account_id, apiKeyId: `form:${f.id}`, permission: "full", domainId: null };
+  const link = `${env.PUBLIC_URL}/f/confirm/${token}`;
+  const msg = {
+    subject: f.cfg.confirm_subject,
+    html: confirmEmail(f.cfg, link),
+    text: `${f.cfg.confirm_text}\n\n${link}\n\nIf you didn't sign up, ignore this email.`,
+  };
   try {
-    await sendOne(c.env, principal, {
-      from: f.cfg.from!,
-      to: [person.email],
-      subject: f.cfg.confirm_subject,
-      html: confirmEmail(f.cfg, link),
-      text: `${f.cfg.confirm_text}\n\n${link}\n\nIf you didn't sign up, ignore this email.`,
-      tags: [{ name: "category", value: "double_optin" }],
-    }, `optin:${f.id}:${person.email}:${Math.floor(now / 600_000)}`);
+    if (f.cfg.from) {
+      const principal: Principal = { accountId: f.account_id, apiKeyId: `form:${f.id}`, permission: "full", domainId: null };
+      await sendOne(env, principal, { from: f.cfg.from, to: [person.email], ...msg, tags: [{ name: "category", value: "double_optin" }] }, `optin:${f.id}:${person.email}:${Math.floor(now / 600_000)}`);
+    } else {
+      // The newsletter has no confirmation sender of its own yet: NovaMail sends the confirmation for it.
+      await sendSystemEmail(env, person.email, msg, "double_optin");
+    }
   } catch {
-    return reply(503, "We couldn't send the confirmation email. Please try again later.");
+    return "send_failed";
   }
-  return reply(200, f.cfg.success);
-});
+  return "pending";
+}
 
 function confirmEmail(cfg: FormConfig, link: string) {
   const ac = /^#[0-9a-fA-F]{3,8}$/.test(cfg.theme.accent) ? cfg.theme.accent : "#09090b";
@@ -352,6 +382,7 @@ function confirmEmail(cfg: FormConfig, link: string) {
 /** Adds the person to the form's list (re-subscribing if they had left), saves custom CRM fields, tags, funnels and consent proof. */
 async function subscribe(env: Env, f: FormRow & { cfg: FormConfig }, person: SubscribedPerson, info: { ip: string; user_agent: string; page: string | null }, confirmedAt: number | null) {
   const now = Date.now();
+  const before = person.ref ? await env.DB.prepare("SELECT 1 AS x FROM contacts WHERE audience_id = ? AND email = ?").bind(f.audience_id, person.email).first() : null;
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO contacts (id, account_id, audience_id, email, first_name, last_name, unsubscribed, created_at) VALUES (?,?,?,?,?,?,0,?)
@@ -375,6 +406,13 @@ async function subscribe(env: Env, f: FormRow & { cfg: FormConfig }, person: Sub
   if (f.cfg.tags.length) await applyTags(env, f.account_id, person.email, f.cfg.tags, []);
   await onAudienceJoin(env, f.account_id, f.audience_id, [person.email]);
   await onFormSubmitted(env, f.account_id, f.id, person.email);
+  // Growth: credit whoever invited this person, and the newsletter that recommended this one.
+  if (person.ref) await recordReferral(env, f, person.email, person.ref, { confirmed: !!confirmedAt, wasMember: !!before }).catch((e) => console.log(JSON.stringify({ level: "warn", referral: String(e).slice(0, 200) })));
+  if (person.rec) {
+    await env.DB.prepare("UPDATE recommendation_signups SET status = 'confirmed', confirmed_at = ? WHERE recommendation_id = ? AND email = ?").bind(now, person.rec, person.email).run();
+    // A paid Boost may ride on this recommendation: count the new subscriber right away.
+    await import("../lib/boosts").then((m) => m.onRecommendationConfirmed(env, person.rec!)).catch((e) => console.log(JSON.stringify({ level: "warn", boost_count: String(e).slice(0, 200) })));
+  }
 }
 
 // GET only shows the page (link scanners prefetch); a script or the button POSTs the confirmation.
@@ -384,6 +422,9 @@ publicForms.get("/confirm/:token", async (c) => {
   if (!p || p.expires_at < Date.now()) return htmlResponse(pageShell("Link expired", `<div class="box"><h1>Link expired</h1><p>This confirmation link is no longer valid. Please sign up again.</p></div>`, nonce), nonce, 404);
   return htmlResponse(pageShell("Confirm subscription", `<div class="box"><h1>Confirm your subscription</h1><form method="post" id="c"><button>Yes, subscribe me</button></form></div><script nonce="${nonce}">document.getElementById("c").submit()</script>`, nonce), nonce);
 });
+
+// Recommendations shown right after signing up on a newsletter website (see growth-public.ts).
+publicForms.post("/rec/:id{frm_[A-Za-z0-9_-]+}", (c) => handleRecommendationSignup(c.env, c.req.param("id"), c.req.raw));
 
 publicForms.post("/confirm/:token", async (c) => {
   const nonce = randomToken(12);

@@ -49,7 +49,7 @@ team.post("/invites", async (c) => {
   const ws = (acc?.name ?? "a workspace").replace(/[<>&"]/g, "");
   await sendSystemEmail(c.env, b.data.email, {
     subject: `${inviter?.email ?? "Someone"} invited you to ${ws} on NovaMail`,
-    html: layout({ preheader: `Join ${ws} as ${b.data.role}`, title: "You're invited", body: `<p><b>${(inviter?.email ?? "A teammate").replace(/[<>&"]/g, "")}</b> invited you to the <b>${ws}</b> workspace as <b>${b.data.role}</b>.</p><p style="margin:24px 0"><a href="${link}" style="background:#09090b;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Accept invitation</a></p><p style="color:#71717a;font-size:13px">The link expires in 7 days. Sign in with this email address (${b.data.email}).</p>` }),
+    html: layout({ preheader: `Join ${ws} as ${b.data.role}`, title: "You're invited", url: link, cta: "Accept invitation", body: `<p><b>${(inviter?.email ?? "A teammate").replace(/[<>&"]/g, "")}</b> invited you to the <b>${ws}</b> workspace as <b>${b.data.role}</b>.</p><p style="color:#52525b;font-size:14px">The link expires in 7 days. Sign in with this email address (${b.data.email}).</p>` }),
     text: `You were invited to ${ws} on NovaMail as ${b.data.role}. Accept: ${link}`,
   }, "invite");
   return c.json({ object: "invite", id, email: b.data.email, role: b.data.role }, 201);

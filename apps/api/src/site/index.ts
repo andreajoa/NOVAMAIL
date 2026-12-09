@@ -1,4 +1,10 @@
 // Marketing site router: server-rendered pages + crawler files (robots, sitemap, llms.txt, IndexNow).
+import { CHAT_JS } from "./chat";
+import { PRODUCT_PAGES } from "./product";
+import { LEGAL_PAGES } from "./legal";
+import { SUPPORT_PAGES } from "./support";
+import { NEWSLETTER_GUIDES } from "./longtail-newsletter";
+import { DEFINITION, KEY_FACTS_EN } from "./definition";
 import { API_DOCS, esc, normalizeAlternates, render, SITE, UPDATED, type Page } from "./layout";
 import { GEO_PAGES } from "./geo-pages";
 import { LONGTAIL_EN } from "./longtail-en";
@@ -6,7 +12,7 @@ import { LONGTAIL_PT } from "./longtail-pt";
 import { PAGES } from "./pages";
 import { PAGES2 } from "./pages2";
 
-export const ALL: Page[] = [...PAGES, ...PAGES2, ...GEO_PAGES, ...LONGTAIL_EN, ...LONGTAIL_PT];
+export const ALL: Page[] = [...PAGES, ...PAGES2, ...GEO_PAGES, ...LONGTAIL_EN, ...LONGTAIL_PT, ...PRODUCT_PAGES, ...LEGAL_PAGES, ...SUPPORT_PAGES, ...NEWSLETTER_GUIDES];
 const BY_PATH = new Map(ALL.map((p) => [p.path, p]));
 
 // IndexNow key (public by design: the key file proves we own the host).
@@ -24,6 +30,7 @@ Disallow: /login
 ${AI_BOTS.map((b) => `User-agent: ${b}\nAllow: /\nDisallow: /api/`).join("\n\n")}
 
 Sitemap: ${SITE}/sitemap.xml
+Sitemap: ${SITE}/n/sitemap.xml
 `;
 }
 
@@ -41,17 +48,20 @@ function sitemap() {
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`;
 }
 
-const strip = (html: string) => html.replace(/<pre><code>([\s\S]*?)<\/code><\/pre>/g, "\n```\n$1\n```\n").replace(/<li>/g, "\n- ").replace(/<(h2|h3)[^>]*>/g, "\n\n## ").replace(/<[^>]+>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n /g, "\n").trim();
+export const strip = (html: string) => html.replace(/<pre><code>([\s\S]*?)<\/code><\/pre>/g, "\n```\n$1\n```\n").replace(/<li>/g, "\n- ").replace(/<(h2|h3)[^>]*>/g, "\n\n## ").replace(/<[^>]+>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n /g, "\n").trim();
 
 // https://llmstxt.org — a concise, factual map for AI assistants (ChatGPT, Claude, Perplexity, Gemini).
 function llms() {
   const en = ALL.filter((p) => (p.lang ?? "en").startsWith("en"));
   const pt = ALL.filter((p) => p.lang === "pt-BR");
-  return `# NovaMail
+  return `# NovaMail (novaemail.online)
 
-> NovaMail is an email marketing, visual automation, CRM and transactional email platform serving businesses in the United States, Canada, United Kingdom, Australia and Brazil. Businesses connect their domain in 1 click, send campaigns and ActiveCampaign-grade branching funnels from their own domain, and trigger transactional emails through a Resend-compatible REST API. Paid plans only (no free bulk plan): Starter $12/month for 10,000 emails, Pro $25/month for 30,000, Scale $79/month for 100,000; yearly billing = pay 10 months, get 12; extra +10,000 emails for $10/month; 14-day money-back guarantee on first subscription. Contacts are unlimited on every plan.
+> ${DEFINITION.en}
 
-Key facts:
+## Key facts (plain language)
+${KEY_FACTS_EN.map((f) => `- ${f}`).join("\n")}
+
+## Technical details (for developers)
 - Sign up: ${SITE}/login (passwordless 6-digit code; account setup needs no card, includes up to 5 preview test sends/day to the owner's own email; external sending requires a plan)
 - 1-Click Domain DNS: automatic setup for Cloudflare, GoDaddy, Hostinger, DigitalOcean and Porkbun (credentials used once in memory, never stored), live DoH detection for 15 DNS hosts, BIND zone export, and 7-day read-only webmaster share links
 - API base URL: https://api.novamail.nexaclouds.online — compatible with official Resend SDKs (set baseUrl)
@@ -107,8 +117,11 @@ export function site(req: Request, hasSession: boolean): Response | null {
     case "/llms.txt": return text(llms(), "text/plain");
     case "/llms-full.txt": return text(llmsFull(), "text/plain");
     case "/icon.svg": return text(ICON, "image/svg+xml", 86400);
+    case "/chat.js": return text(CHAT_JS, "text/javascript", 3600);
     case `/${INDEXNOW_KEY}.txt`: return text(INDEXNOW_KEY, "text/plain", 86400);
     // Retired page (NovaMail no longer offers SMTP): send old links to the API page.
+    case "/beehiiv-alternative": return new Response(null, { status: 301, headers: { location: `${SITE}/features`, "cache-control": "public, max-age=86400" } });
+    case "/pt/alternativa-beehiiv": return new Response(null, { status: 301, headers: { location: `${SITE}/pt/recursos`, "cache-control": "public, max-age=86400" } });
     case "/smtp-relay": return new Response(null, { status: 301, headers: { location: `${SITE}/transactional-email-api`, "cache-control": "public, max-age=86400" } });
   }
   // Signed-in users visiting "/" get the dashboard; everyone else (and every crawler) gets the site.
@@ -117,9 +130,8 @@ export function site(req: Request, hasSession: boolean): Response | null {
   if (!p) return null;
   const nonce = p.heroHtml || p.inlineScript ? btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))) : "";
   const res = text(render(p, ALL, nonce), "text/html", 600);
-  const connectSrc = p.inlineScript ? " connect-src 'self';" : "";
   // Per-response nonce: only our own inline script may run on the page.
-  res.headers.set("content-security-policy", `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src ${nonce ? `'nonce-${nonce}'` : "'none'"};${connectSrc} frame-ancestors 'none'; base-uri 'none'`);
+  res.headers.set("content-security-policy", `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ""}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'`);
   if (nonce) res.headers.set("cache-control", "public, max-age=0, s-maxage=0, must-revalidate");
   res.headers.set("x-robots-tag", "index, follow");
   res.headers.set("link", `<${SITE}${p.path}>; rel="canonical"`);

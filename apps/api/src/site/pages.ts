@@ -1,20 +1,20 @@
+import { PLAN_CSS, planTable } from "./showcase";
+import { home2, HOME2_FAQ } from "./home2";
 import { EXPLAIN_CSS, costChart, howItWorks } from "./explainers";
-import { home, HOME_CSS } from "./home";
+import { DEFINITION } from "./definition";
 import { pricingCards, savingsCalculator } from "./pricing";
 import { API_DOCS, esc, type Page } from "./layout";
 
-const HOME_EN = home("en");
-const HOME_PT = home("pt-BR");
 
 const code = (s: string) => `<pre><code>${esc(s)}</code></pre>`;
 const steps = (items: [string, string][]) =>
   `<div class="grid">${items.map(([h, p], i) => `<div class="card"><h3>${i + 1}. ${h}</h3><p>${p}</p></div>`).join("")}</div>`;
 const cards = (items: [string, string][]) => `<div class="grid">${items.map(([h, p]) => `<div class="card"><h3>${h}</h3><p>${p}</p></div>`).join("")}</div>`;
 
-const PLANS_TABLE = `<table><thead><tr><th>Plan</th><th>Price</th><th>Emails / month</th><th>Emails / day</th><th>Sending domains</th></tr></thead><tbody>
-<tr><td><strong>Starter</strong></td><td>$12 / month</td><td>10,000</td><td>2,000</td><td>3</td></tr>
-<tr><td><strong>Pro</strong></td><td>$25 / month</td><td>30,000</td><td>10,000</td><td>10</td></tr>
-<tr><td><strong>Scale</strong></td><td>$79 / month</td><td>100,000</td><td>30,000</td><td>100</td></tr></tbody></table>
+const PLANS_TABLE = `<table><thead><tr><th>Plan</th><th>Price</th><th>Emails / month</th><th>Emails / day</th><th>Sending domains</th><th>NovaMail logo in emails</th></tr></thead><tbody>
+<tr><td><strong>Starter</strong></td><td>$12 / month</td><td>10,000</td><td>2,000</td><td>3</td><td>Small “Powered by NovaMail” line</td></tr>
+<tr><td><strong>Pro</strong></td><td>$25 / month</td><td>30,000</td><td>10,000</td><td>10</td><td>Small “Powered by NovaMail” line</td></tr>
+<tr><td><strong>Scale</strong></td><td>$79 / month</td><td>100,000</td><td>30,000</td><td>100</td><td>None — 100% your brand</td></tr></tbody></table>
 <p>Yearly billing: pay 10 months, get 12. Every plan includes campaigns, contact lists, the email API, webhooks and unlimited contacts. Extra +10,000 emails/month for $10/month. There is no free plan: you can create an account and set everything up, and sending starts with a subscription. Upgrade or cancel any time from your dashboard.</p>`;
 
 const CURL = `curl https://api.novamail.nexaclouds.online/emails \\
@@ -78,41 +78,26 @@ const HOW = steps([
 export const PAGES: Page[] = [
   {
     path: "/",
-    title: "NovaMail — Email Marketing + CRM that reaches the inbox | From $12/mo",
-    description: "Email marketing with a built-in CRM: campaigns, automated funnels, contact profiles, engagement scoring and smart segments — from your own domain. Plans from $12/month.",
-    h1: "Turn your customer list into sales — with emails that reach the inbox.",
-    lead: "Send newsletters, promotions and announcements to your customers from your own domain — and order confirmations from your store or app. Plans from $12/month for 10,000 emails, unlimited contacts.",
-    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "pt-BR": "/pt/" },
+    title: "NovaMail — Newsletter, podcast & e-mail marketing with 0% fees",
+    description: "Newsletter, podcast, e-mail marketing, community and your own website in one place. Grow with referrals and Boosts, earn from subscriptions and sponsors with 0% fees. From $12/mo.",
+    h1: "Start a newsletter people pay to read.",
+    lead: DEFINITION.en,
+    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "en-NZ": "/nz", "pt-BR": "/pt/" },
     priority: 1,
-    ...HOME_EN,
-    extraCss: HOME_CSS,
-    faq: [
-      ["What is NovaMail?", "NovaMail is an email marketing, visual automation, CRM and transactional email platform. Send campaigns and automated funnels to your customer lists from your own domain, and trigger receipts or OTP codes from your app via a Resend-compatible REST API."],
-      ["How does 1-click domain setup work for non-technical users?", "Paste your website URL and NovaMail isolates sending on mail.yourbrand.com (leaving your Google Workspace or Microsoft 365 inbox untouched), detects your DNS host, and sets up Cloudflare, GoDaddy, Hostinger, DigitalOcean or Porkbun in 1 click — or creates a 7-day read-only link you can send your webmaster on WhatsApp."],
-      ["Is there a free plan or can I test before paying?", "NovaMail is paid-only to keep spammers off the platform and protect inbox placement, but creating an account costs nothing: you can connect your domain, send up to 5 real [TEST] preview emails per day to your own inbox, and try any plan backed by a 14-day money-back guarantee."],
-      ["Can I migrate from ActiveCampaign, Mailchimp or Brevo in 1 click?", "Yes. Use the 1-Click Migrate tool in Contacts to pull active subscribers, tags and custom fields directly via API (your key is used once in memory and discarded), or upload any CSV."],
-      ["Is NovaMail compatible with the Resend API?", "Yes. The /emails and /emails/batch endpoints accept the exact same payloads as Resend, so official Resend SDKs work by changing only baseUrl to https://api.novamail.nexaclouds.online."],
-      ["Do you allow purchased lists or cold email?", "No. NovaMail is strictly for opted-in subscribers and transactional recipients under US CAN-SPAM, Canada CASL, UK GDPR/PECR, Australia Spam Act 2003 and Brazil LGPD."],
-    ],
+    ...home2("en"),
+    faq: HOME2_FAQ.en,
   },
   {
     path: "/pt/",
     lang: "pt-BR",
-    title: "NovaMail — E-mail marketing + CRM, a partir de US$12/mês",
-    description: "E-mail marketing com CRM embutido: campanhas, funis automáticos, ficha de cada contato, pontuação de engajamento e segmentos — com o seu domínio. Planos a partir de US$12/mês.",
-    h1: "Transforme sua lista de clientes em vendas — com e-mails que chegam na caixa de entrada.",
-    lead: "Envie newsletters, promoções e novidades para seus clientes com o seu próprio domínio — e confirmações de pedido da sua loja ou app. Planos a partir de US$12/mês para 10.000 e-mails, contatos ilimitados.",
-    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "pt-BR": "/pt/" },
+    title: "NovaMail — Newsletter, podcast e e-mail marketing com 0% de taxa",
+    description: "Newsletter, podcast, e-mail marketing, comunidade e site próprio num lugar só. Cresça com indicações e Boosts e ganhe com assinatura e patrocínio com 0% de taxa. Desde US$12/mês.",
+    h1: "Crie uma newsletter que as pessoas pagam para ler.",
+    lead: DEFINITION.pt,
+    alternates: { en: "/", "en-US": "/", "en-CA": "/ca", "en-GB": "/uk", "en-AU": "/au", "en-NZ": "/nz", "pt-BR": "/pt/" },
     priority: 0.95,
-    ...HOME_PT,
-    extraCss: HOME_CSS,
-    faq: [
-      ["O que é o NovaMail?", "O NovaMail une e-mail marketing, funis visuais estilo ActiveCampaign, CRM completo, recuperação de lojas/Pix (Shopify, WooCommerce, Stripe, Hotmart, Kiwify e Asaas) e API transacional compatível com Resend — cobrando apenas por e-mail enviado, com contatos ilimitados."],
-      ["Sou leigo em DNS. Consigo conectar meu domínio sozinho?", "Sim. Digite o endereço do seu site e o NovaMail cria o subdomínio seguro mail.suamarca.com (sem mexer no seu e-mail profissional atual), detecta onde está hospedado e configura Cloudflare, GoDaddy, Hostinger, DigitalOcean ou Porkbun em 1 clique — ou gera um link pronto para mandar no WhatsApp de quem cuida do seu site."],
-      ["Posso testar antes de assinar?", "Sim. Criar a conta não custa nada: você conecta o domínio, testa o editor, envia até 5 prévias reais [TEST] por dia para o seu próprio e-mail e conta com garantia de reembolso de 14 dias na primeira assinatura."],
-      ["Consigo migrar do RD Station, ActiveCampaign, Mailchimp ou Brevo?", "Sim. Há importação direta em 1 clique via API para ActiveCampaign, Mailchimp e Brevo (trazendo contatos ativos, etiquetas e campos personalizados) e importação imediata por CSV para RD Station e LeadLovers."],
-      ["Posso usar listas compradas?", "Não. O NovaMail aceita apenas contatos com consentimento (LGPD). Contas com altas taxas de devolução ou denúncia de spam são pausadas automaticamente para proteger a entregabilidade de todos."],
-    ],
+    ...home2("pt"),
+    faq: HOME2_FAQ.pt,
   },
   {
     path: "/email-marketing",
@@ -148,11 +133,12 @@ export const PAGES: Page[] = [
     title: "Pricing — Starter $12, Pro $25, Scale $79 per month | NovaMail",
     description: "NovaMail pricing: Starter $12/month (10,000 emails), Pro $25/month (30,000), Scale $79/month (100,000). Yearly: pay 10 months, get 12. Campaigns, funnels, CRM and API, unlimited contacts.",
     h1: "Pricing: priced by emails sent, never by contacts",
-    lead: "Every plan includes every feature — automations, CRM and sales pipeline, forms, A/B tests, AI writer, Shopify revenue, SMS/WhatsApp and the API. Unlimited contacts, cancel any time.",
+    lead: "You pay a fixed monthly price for the emails you send. One email = one message delivered to one person. Contacts are unlimited and every feature is in every plan. Starter and Pro show a small “Powered by NovaMail” line; Scale removes it. No contract, cancel anytime.",
     priority: 0.9,
-    extraCss: EXPLAIN_CSS,
+    extraCss: EXPLAIN_CSS + PLAN_CSS,
     alternates: { en: "/pricing", "pt-BR": "/pt/precos" },
     body: `<section>${savingsCalculator("en")}${pricingCards("en")}</section>${costChart()}${howItWorks()}
+${planTable("en")}
 <section style="margin-top:28px">${PLANS_TABLE}</section>
 <section class="prose"><h2>What counts as an email?</h2><p>Each recipient of each message is one email. A campaign to 2,000 contacts uses 2,000 emails; an order confirmation to one customer uses one.</p>
 <h2>What happens if I hit my limit?</h2><p>API requests return HTTP 429 with a clear message and running campaigns pause automatically. Upgrade in the dashboard and sending resumes immediately.</p></section>`,

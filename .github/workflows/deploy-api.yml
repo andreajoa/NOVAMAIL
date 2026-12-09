@@ -1,8 +1,11 @@
 name: Deploy API (Cloudflare)
+# Cloud deploy: tests, builds the dashboard and publishes the Worker from GitHub (nothing runs on the Mac).
+# Run it from the Actions tab ("Run workflow", choose the branch) or with:
+#   gh workflow run deploy-api.yml -R andreajoa/NOVAMAIL --ref <branch>
 on:
   push:
     branches: [main]
-    paths: ["apps/api/**", ".github/workflows/deploy-api.yml"]
+    paths: ["apps/**", "packages/**", ".github/workflows/deploy-api.yml"]
   workflow_dispatch:
 
 concurrency: deploy-api
@@ -11,36 +14,50 @@ permissions:
 
 jobs:
   deploy:
-    # Skipped until the production environment is configured (docs/OPERATIONS.md).
-    if: ${{ vars.CLOUDFLARE_ZONE_ID != '' }}
     runs-on: ubuntu-latest
-    environment: production
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      - name: Needs the Cloudflare token
+        if: ${{ env.CLOUDFLARE_API_TOKEN == '' }}
+        run: echo "::error::Add the CLOUDFLARE_API_TOKEN repository secret (Workers Scripts + Durable Objects edit) to deploy from GitHub." && exit 1
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/gen-schema.mjs --check
       - run: pnpm --filter @novamail/web build
+      - run: pnpm --filter @novamail/api typecheck
       - run: pnpm --filter @novamail/api test
-      - name: Sync secrets that are not owned by the node
+      - name: Deploy
+        working-directory: apps/api
+        run: npx wrangler deploy
+      - name: Worker secrets
         working-directory: apps/api
         env:
           ENCRYPTION_KEY: ${{ secrets.NOVAMAIL_ENCRYPTION_KEY }}
           OWNER_TOKEN: ${{ secrets.NOVAMAIL_OWNER_TOKEN }}
+          POSTAL_WEBHOOK_PUBLIC_KEY: ${{ secrets.NOVAMAIL_POSTAL_WEBHOOK_PUBLIC_KEY }}
+          STRIPE_PUBLISHABLE_KEY: ${{ secrets.NOVAMAIL_STRIPE_PUBLISHABLE_KEY }}
+          SYSTEM_RESEND_KEY: ${{ secrets.NOVAMAIL_SYSTEM_RESEND_KEY }}
         run: |
-          jq -n --arg e "$ENCRYPTION_KEY" --arg o "$OWNER_TOKEN" '{ENCRYPTION_KEY:$e, OWNER_TOKEN:$o}' > /tmp/s.json
-          npx wrangler secret bulk /tmp/s.json && rm /tmp/s.json
-      - name: Deploy
-        working-directory: apps/api
-        run: npx wrangler deploy
-      - name: Smoke test
+          umask 077
+          jq -n 'env | {ENCRYPTION_KEY, OWNER_TOKEN, POSTAL_WEBHOOK_PUBLIC_KEY, STRIPE_PUBLISHABLE_KEY, SYSTEM_RESEND_KEY} | with_entries(select(.value != null and .value != ""))' > "$RUNNER_TEMP/s.json"
+          npx wrangler secret bulk "$RUNNER_TEMP/s.json"
+          rm -f "$RUNNER_TEMP/s.json"
+      - name: Health check
         run: |
-          for i in $(seq 1 20); do
-            code=$(curl -s -o /tmp/h -w '%{http_code}' https://api.novamail.nexaclouds.online/health) && [ "$code" = 200 ] && cat /tmp/h && exit 0
-            sleep 6
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /tmp/h -w '%{http_code}' https://api.novamail.nexaclouds.online/health || true)
+            if [ "$code" = 200 ] && grep -q '"version"' /tmp/h; then
+              cat /tmp/h; echo
+              sc=$(curl -s -o /dev/null -w '%{http_code}' https://sites.novaemail.online/health || true)
+              echo "sites.novaemail.online: $sc"
+              node scripts/indexnow.mjs || true
+              exit 0
+            fi
+            sleep 5
           done
-          cat /tmp/h; exit 1
+          echo "::error::/health did not answer 200"; exit 1

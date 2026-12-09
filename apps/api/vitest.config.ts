@@ -18,6 +18,8 @@ rmSync(snsDir, { recursive: true, force: true });
 
 export default defineConfig(async () => {
   return {
+    // Time-based flows (A/B waits, smart send) run several Worker invocations; 5 s is too tight under parallel load.
+    test: { testTimeout: 20000 },
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
@@ -39,6 +41,7 @@ export default defineConfig(async () => {
             SES_SNS_TOPIC_ARN: "arn:aws:sns:us-east-2:111111111111:novamail-ses-events",
             TEST_SNS_CERT: snsCert,
             TEST_SNS_KEY: snsKey,
+            INDEXNOW_DISABLED: "1",
           },
         },
       }),

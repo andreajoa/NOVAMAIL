@@ -1,3 +1,4 @@
+import { PLAN_CSS, planTable } from "./showcase";
 // Páginas de SEO + GEO de cauda longa para o Brasil (pt-BR):
 // Hubs (/pt/precos, /pt/solucoes, /pt/modelos, /pt/comparar, /pt/guias),
 // Alternativas (RD Station, ActiveCampaign, Mailchimp, Klaviyo, LeadLovers, Brevo),
@@ -97,10 +98,11 @@ export const LONGTAIL_PT: Page[] = [
     title: "Preços NovaMail — A partir de US$12/mês | Sem Cobrar Contatos",
     description: "Planos do NovaMail: Starter US$12/mês (10.000 e-mails), Pro US$25/mês (30.000), Scale US$79/mês (100.000). Contatos ilimitados, CRM, funis e IA inclusos.",
     h1: "Preços simples: pague pelos e-mails enviados, nunca pelos contatos",
-    lead: "Todos os recursos estão liberados desde o plano Starter: funis visuais com metas, CRM, formulários LGPD, IA, lojas (Shopify, Hotmart, Kiwify, Asaas) e API transacional. Sem fidelidade e com 14 dias de garantia.",
-    body: `<section>${savingsCalculator("pt-BR")}${pricingCards("pt-BR")}</section>`,
+    lead: "Você paga um valor fixo por mês pelos e-mails que envia. Um e-mail = uma mensagem entregue para uma pessoa. Contatos ilimitados e todos os recursos em todos os planos. Starter e Pro mostram uma linha pequena “Powered by NovaMail”; o Scale tira. Sem fidelidade e com 14 dias de garantia.",
+    extraCss: PLAN_CSS,
+    body: `<section>${savingsCalculator("pt-BR")}${pricingCards("pt-BR")}</section>${planTable("pt")}`,
     faq: [
-      ["Preciso de fidelidade anual como no RD Station?", "Não. Você pode assinar no plano mensal e cancelar a qualquer momento direto pelo painel, ou escolher o plano anual (pague 10 meses, use 12)."],
+      ["Preciso de fidelidade anual?", "Não. Você pode assinar no plano mensal e cancelar a qualquer momento direto pelo painel, ou escolher o plano anual (pague 10 meses, use 12)."],
       ["Posso testar antes de pagar?", "Sim. Ao criar sua conta, você pode conectar seu domínio em 1 clique, importar contatos e enviar até 5 prévias reais [TEST] por dia para o seu próprio e-mail. Na primeira assinatura, você ainda tem 14 dias de garantia total."],
     ],
   },
@@ -216,11 +218,11 @@ export const LONGTAIL_PT: Page[] = [
     title: "Alternativa ao RD Station Sem Fidelidade | NovaMail",
     description: "Procurando alternativa ao RD Station Marketing? Tenha funis visuais, CRM Kanban, scoring, Hotmart/Kiwify/Asaas e contatos ilimitados desde US$12/mês.",
     h1: "A alternativa ao RD Station sem fidelidade anual e sem cobrar por lead",
-    lead: "O RD Station trava automações avançadas e scoring no plano Pro, cobra mais caro a cada faixa de contatos e exige contrato de 12 meses. No NovaMail você tem todos os recursos liberados desde US$12/mês e cancela quando quiser.",
+    lead: "No RD Station Marketing, os planos Pro e Advanced têm contrato de 12 meses e o preço sobe por faixa de contatos (página oficial, conferido em dezembro de 2026). No NovaMail você tem todos os recursos liberados desde US$12/mês e cancela quando quiser.",
     tldr: "O NovaMail substitui o RD Station Marketing + CRM básico em uma única plataforma sem fidelidade anual: contatos ilimitados, funis visuais com condição Sim/Não e metas de saída, pontuação de leads 0–100, formulários e pop-ups LGPD, webhooks nativos para Hotmart, Kiwify, Asaas e Shopify, e planos a partir de US$12/mês.",
     why: [
       ["Zero multa ou fidelidade de 12 meses", "Assine mensalmente ou economize no anual (pague 10 meses, use 12), podendo cancelar a qualquer instante pelo painel."],
-      ["Automações e Lead Scoring já no plano inicial", "Nada de pagar plano Pro caro apenas para liberar ramificações Sim/Não, testes A/B ou pontuação automática de leads."],
+      ["Automações e Lead Scoring já no plano inicial", "Ramificações Sim/Não, testes A/B e pontuação automática de leads vêm em todos os planos, desde US$12/mês."],
       ["Contatos ilimitados no CRM", "Guarde 30.000 ou 100.000 leads históricos sem mudar de faixa; pague estritamente pelos e-mails disparados."],
       ["Hotmart, Kiwify, Asaas e Shopify nativos", "Recupere Pix e boletos gerados e saia do funil automaticamente no segundo em que o pagamento compensa."],
     ],
@@ -240,7 +242,7 @@ export const LONGTAIL_PT: Page[] = [
     tldr: "O NovaMail entrega paridade nos recursos essenciais do ActiveCampaign — funis visuais com Sim/Não, Split 50/50, reentrada, metas de saída automática, segmentos avaliados na hora do disparo, pixel de site, blocos {{#if tag:vip}} e pipeline Kanban de vendas — com migração em 1 clique via API e contatos ilimitados a partir de US$12/mês.",
     why: [
       ["Migração em 1 clique via API", "Cole sua URL e chave do ActiveCampaign (usadas só em memória) para puxar contatos ativos, tags e campos em 60 segundos."],
-      ["Economia de até 90% em bases médias e grandes", "Com 25.000 contatos, você paga US$25/mês no plano Pro (30k e-mails) em vez de centenas de dólares por faixa de contatos."],
+      ["Preço por e-mail enviado, não por contato", "Com 25.000 contatos e até 30.000 e-mails por mês, você paga US$25/mês no plano Pro, sem mudar de faixa quando a base cresce."],
       ["CRM e API Transacional já inclusos", "Sem precisar pagar add-on de pipeline de vendas nem contratar Postmark separado."],
       ["Feito também para o Brasil", "Webhooks prontos para Hotmart, Kiwify e Asaas (Pix e boleto) além de Shopify, WooCommerce e Stripe."],
     ],
@@ -290,7 +292,7 @@ export const LONGTAIL_PT: Page[] = [
     description: "Troque máquinas antigas por funis visuais rápidos, IA criadora de sequências, alta entregabilidade Amazon SES e webhooks Hotmart, Kiwify e Asaas.",
     h1: "A alternativa moderna ao LeadLovers para infoprodutores e lançamentos",
     lead: "Entregabilidade de ponta via Amazon SES com DKIM 2048 bits, funis visuais gerados por IA e recuperação automática de Pix, boleto e carrinho na Hotmart e Kiwify.",
-    tldr: "Para produtores digitais que buscam mais velocidade e entrega na caixa principal que o LeadLovers, o NovaMail reúne funis visuais modernos, webhooks nativos Hotmart/Kiwify/Asaas, entregabilidade AWS SES autenticada em 1 clique e planos a partir de US$12/mês com contatos ilimitados.",
+    tldr: "Para produtores digitais que querem trocar de ferramenta, o NovaMail reúne funis visuais modernos, webhooks nativos Hotmart/Kiwify/Asaas, entregabilidade AWS SES autenticada em 1 clique e planos a partir de US$12/mês com contatos ilimitados.",
     why: [
       ["Webhooks nativos Hotmart, Kiwify e Asaas", "Identifique Pix gerado, boleto impresso, abandono de checkout e compra aprovada sem gambiarras."],
       ["IA que monta o funil inteiro", "Digite o objetivo do seu lançamento ou perpétuo e receba o funil visual + e-mails prontos para revisar."],
@@ -306,11 +308,11 @@ export const LONGTAIL_PT: Page[] = [
     title: "Alternativa ao Brevo (Sendinblue) Completa | NovaMail",
     description: "E-mail marketing, CRM Kanban, funis visuais, API transacional e WhatsApp/SMS direto na sua conta oficial sem margem por mensagem.",
     h1: "Alternativa ao Brevo com todos os recursos liberados desde US$12/mês",
-    lead: "Migre do Brevo em 1 clique via API, use sua própria conta Meta Cloud API ou Twilio para WhatsApp/SMS sem pagar pacotes inflados de créditos e tenha CRM + funis completos.",
+    lead: "Migre do Brevo em 1 clique via API, use sua própria conta Meta Cloud API ou Twilio para WhatsApp/SMS sem comprar pacotes de créditos, e tenha CRM + funis completos.",
     tldr: "O NovaMail importa contatos do Brevo em 1 clique e entrega editor drag-and-drop, testes A/B, melhor horário de envio, CRM Kanban e WhatsApp/SMS pelo preço direto da Meta/Twilio em todos os planos.",
     why: [
       ["Migração em 1 clique do Brevo", "Cole sua chave xkeysib-... do Brevo e traga seus contatos ativos imediatamente."],
-      ["Teste A/B e Melhor Horário já no Starter", "No Brevo, recursos avançados exigem upgrade; no NovaMail tudo vem liberado desde US$12/mês."],
+      ["Teste A/B e Melhor Horário já no Starter", "No NovaMail todos os recursos vêm em todos os planos, desde US$12/mês."],
       ["WhatsApp e SMS a preço de custo", "Conecte direto sua conta Meta Cloud API ou Twilio sem intermediários."],
       ["API compatível com Resend", "Dispare e-mails transacionais do seu sistema com extrema simplicidade."],
     ],

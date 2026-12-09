@@ -1,5 +1,6 @@
 import type { Design } from "./index";
 import { EVERYDAY, SEASONAL } from "./seasonal";
+import { BOLD_PROMO } from "./bold-promo";
 
 export interface TemplatePreset {
   id: string;
@@ -165,4 +166,4 @@ const BASE: TemplatePreset[] = [
   },
 ];
 
-export const TEMPLATES: TemplatePreset[] = [...SEASONAL, ...BASE.map((t) => ({ ...t, category: "standard" as const })), ...EVERYDAY];
+export const TEMPLATES: TemplatePreset[] = [...SEASONAL, BOLD_PROMO, ...BASE.map((t) => ({ ...t, category: "standard" as const })), ...EVERYDAY];

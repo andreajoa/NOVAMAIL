@@ -82,6 +82,8 @@ admin.post("/accounts/:id/session", async (c) => {
   const token = randomToken(32);
   const now = Date.now();
   await c.env.DB.batch([
+    // A session only resolves with a membership; accounts nobody has signed into yet (created via the API) had none.
+    c.env.DB.prepare("INSERT INTO memberships (user_id, account_id, role, created_at) VALUES (?,?, 'owner', ?) ON CONFLICT(user_id, account_id) DO NOTHING").bind(u.id, a.id, now),
     c.env.DB.prepare("INSERT INTO sessions (id_hash, user_id, created_at, expires_at, user_agent) VALUES (?,?,?,?, 'owner-support')").bind(await sha256Hex(token), u.id, now, now + 3_600_000),
     c.env.DB.prepare("INSERT INTO audit_log (account_id, actor, action, detail, created_at) VALUES (?, 'owner', 'support_session', NULL, ?)").bind(a.id, now),
   ]);

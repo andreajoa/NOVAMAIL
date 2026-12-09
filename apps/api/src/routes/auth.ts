@@ -1,6 +1,7 @@
 // Passwordless dashboard login: 6-digit code by e-mail (sent through NovaMail itself),
 // then an HttpOnly session cookie. New e-mails get a Free account automatically.
 import { Hono } from "hono";
+import { geo, linkVisitor, readCookie, serverEvent } from "../owner/track";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppEnv, Env, Role } from "../env";
@@ -52,6 +53,17 @@ auth.post("/start", async (c) => {
     .bind(email, await codeHash(c.env, email, code), now + CODE_TTL, now, SEND_WINDOW)
     .run();
   await sendSystemEmail(c.env, email, loginCodeEmail(code), "login");
+  // Owner dashboard: people who start signing up (and who never finish) are recorded here.
+  const known = await c.env.DB.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first();
+  if (!known) {
+    const g = geo(c.req.raw);
+    await c.env.DB.prepare(
+      `INSERT INTO signup_attempts (email, vid, first_at, last_at, tries, city, country, lang) VALUES (?1,?2,?3,?3,1,?4,?5,?6)
+       ON CONFLICT(email) DO UPDATE SET last_at = ?3, tries = tries + 1, vid = COALESCE(?2, vid), city = COALESCE(?4, city), country = COALESCE(?5, country)`,
+    ).bind(email, readCookie(c.req.raw, "nm_vid"), now, g.city, g.country, (c.req.header("accept-language") ?? "").slice(0, 12)).run().catch(() => undefined);
+    await linkVisitor(c.env, c.req.raw, email, null);
+  }
+  await serverEvent(c.env, c.req.raw, "code", email, { path: "/login" });
   return c.json({ sent: true, expires_in: CODE_TTL / 1000 });
 });
 
@@ -95,6 +107,10 @@ auth.post("/verify", async (c) => {
       c.executionCtx.waitUntil(onSignup(c.env, email));
     }
   }
+
+  await serverEvent(c.env, c.req.raw, created ? "signup" : "login", email, { path: "/login" });
+  await linkVisitor(c.env, c.req.raw, email, user.account_id);
+  if (created) await c.env.DB.prepare("UPDATE signup_attempts SET completed_at = ? WHERE email = ?").bind(now, email).run().catch(() => undefined);
 
   const token = randomToken(32);
   await c.env.DB.batch([

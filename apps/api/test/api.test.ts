@@ -496,18 +496,18 @@ describe("public site (SEO/GEO)", () => {
   it("serves server-rendered, crawlable pages with structured data", async () => {
     const home = await get("/");
     expect(home.type).toContain("text/html");
-    expect(home.text).toContain('Turn your customer list into <em><span class="tw"');
-    expect(home.text).toContain(">sales</span></em>");
+    expect(home.text).toContain("Newsletter, podcast, e-mail marketing and community in <mark>one place</mark>.");
     expect(home.text.match(/<h1/g)?.length).toBe(1);
     expect(home.text).toContain('"@type":"FAQPage"');
     expect(home.text).toContain('"@type":"SoftwareApplication"');
     expect(home.text).toContain('hreflang="pt-BR"');
     expect(home.text).toContain('<link rel="canonical" href="https://novaemail.online/">');
-    expect(home.text).not.toContain("<script src");
+    // The only external script is our own support chat, served from the same origin.
+    expect(home.text.match(/<script src="[^"]*"/g)).toEqual(['<script src="/chat.js"', '<script src="/t.js"']);
     const nonce = home.csp.match(/'nonce-([^']+)'/)?.[1];
     expect(nonce).toBeTruthy();
     expect(home.text).toContain(`<script nonce="${nonce}">`);
-    expect((await get("/pricing")).csp).toContain("script-src 'none'");
+    expect((await get("/pricing")).csp).toContain("script-src 'self';");
     for (const p of ["/pricing", "/email-marketing", "/mailchimp-alternative", "/resend-alternative", "/guides/spf-dkim-dmarc", "/pt/", "/terms"]) {
       const r = await get(p);
       expect(r.status, p).toBe(200);
@@ -583,6 +583,12 @@ describe("templates, media and funnels", () => {
       expect(html).toContain("<!doctype html>");
       expect(html).not.toMatch(/<script/i);
     }
+    const bold = TEMPLATES.find((t) => t.id === "bold-promo")!;
+    const bh = renderDesign(bold.design);
+    expect(bh).toContain("{{unsubscribe_url}}");
+    expect(bh).toContain("Final Hours");
+    expect(bh).not.toMatch(/position:\s*absolute/);
+    expect(bold.design.blocks.length).toBeGreaterThan(10);
     const dirty = `<p onclick="x()">hi</p><script>alert(1)</script><a href="javascript:alert(1)">x</a><iframe src="https://evil"></iframe><img src=x onerror=alert(1)>`;
     const clean = sanitizeHtml(dirty);
     expect(clean).not.toMatch(/script|onclick|onerror|javascript:|iframe/i);
@@ -949,7 +955,7 @@ describe("signup forms + double opt-in + preference center", () => {
     const card = await call(`/f/${id}/card`);
     expect(card.body.kind).toBe("popup");
     expect(card.body.html).toContain(DEFAULT_FORM.title);
-    expect(card.body.html).not.toContain("Powered by"); // paid plan: no branding
+    expect(card.body.html).toContain("Powered by NovaMail"); // only Scale removes the badge
     const pageRes = await rawReq(`/f/${id}`);
     expect(pageRes.text).toContain(DEFAULT_FORM.title);
     expect(pageRes.headers.get("content-security-policy")).toContain("nonce-");

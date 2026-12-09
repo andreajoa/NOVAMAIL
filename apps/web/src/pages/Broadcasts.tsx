@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Clock, FlaskConical, Plus, Repeat, Send, Wand2, X } from "lucide-react";
+import { BarChart3, Clock, FlaskConical, Newspaper, Plus, Repeat, Send, Wand2, X } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api";
 import { date, lang, num } from "../i18n";
@@ -54,14 +54,28 @@ export function Broadcasts() {
   const doms = useQuery({ queryKey: ["domains"], queryFn: () => api("/domains") });
   const q = useQuery({ queryKey: ["broadcasts"], queryFn: () => api("/broadcasts"), refetchInterval: 10_000 });
   const tpls = useQuery({ queryKey: ["templates"], queryFn: () => api("/templates") });
+  const pubs = useQuery({ queryKey: ["publications"], queryFn: () => api("/publications") });
+  const pubList: any[] = pubs.data?.data ?? [];
+  const [web, setWeb] = useState("");
   const qs = new URLSearchParams(location.search);
+  // Drafts handed over by other pages (e.g. "Send by e-mail" on a podcast episode).
+  const handed = (() => {
+    if (qs.get("draft") !== "1") return null;
+    try {
+      const d = JSON.parse(sessionStorage.getItem("nm-broadcast-draft") ?? "null") as { subject?: string; html?: string } | null;
+      sessionStorage.removeItem("nm-broadcast-draft");
+      return d;
+    } catch {
+      return null;
+    }
+  })();
   const [f, setF] = useState({
     audience_id: qs.get("audience") ?? "",
     segment_id: qs.get("segment") ?? "",
     exclude_tags: "",
     from: "",
-    subject: "",
-    html: "",
+    subject: handed?.subject ?? "",
+    html: handed?.html ?? "",
     template_id: "",
   });
   const [ab, setAb] = useState<{ on: boolean; subjects: string[]; test_percent: number; metric: "opens" | "clicks"; wait_hours: number }>({ on: false, subjects: [""], test_percent: 20, metric: "opens", wait_hours: 4 });
@@ -89,6 +103,7 @@ export function Broadcasts() {
           ...(f.subject ? { subject: f.subject } : {}),
           ...(f.template_id ? { template_id: f.template_id } : { html: f.html }),
           ...(ab.on && ab.subjects.some(Boolean) ? { ab: { ...ab, subjects: ab.subjects.filter(Boolean) } } : {}),
+          ...(web ? { web_publication_id: web } : {}),
         },
       });
       if (go) await api(`/broadcasts/${b.id}/send`, { body: { ...(when.mode === "later" && when.at ? { send_at: new Date(when.at).getTime() } : {}), smart_time: when.smart } });
@@ -144,6 +159,13 @@ export function Broadcasts() {
           )}
           {!f.template_id && <textarea required rows={6} value={f.html} onChange={(e) => setF({ ...f, html: e.target.value })} placeholder={L.html} className="w-full rounded-lg border border-zinc-200 bg-white p-3 font-mono text-xs dark:border-zinc-800 dark:bg-zinc-950" />}
 
+          {pubList.length > 0 && (
+            <div className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+              <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={!!web} onChange={(e) => setWeb(e.target.checked ? pubList[0].id : "")} /><Newspaper size={15} /> {pt ? "Publicar também no site da newsletter" : "Also publish on the newsletter website"}</label>
+              {web && pubList.length > 1 && <select value={web} onChange={(e) => setWeb(e.target.value)} className={`${sel} mt-2 w-full`}>{pubList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
+              {web && <p className="mt-2 text-xs text-zinc-500">{pt ? "A edição vira uma página no site no mesmo minuto em que o e-mail sai (sem o link de descadastro e sem dados pessoais)." : "The edition becomes a web page the same minute the email goes out (without the unsubscribe link or personal data)."}</p>}
+            </div>
+          )}
           <div className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
             <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={ab.on} onChange={(e) => setAb({ ...ab, on: e.target.checked })} /><FlaskConical size={15} /> {L.ab}</label>
             {ab.on && (

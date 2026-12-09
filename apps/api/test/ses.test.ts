@@ -92,8 +92,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function sesAccount(domain = `shop${Math.random().toString(36).slice(2, 8)}.com`) {
-  const r = await call("/admin/accounts", { method: "POST", token: OWNER, json: { name: "Loja SES", email: `s${Math.random()}@example.com`, plan: "pro" } });
+async function sesAccount(domain = `shop${Math.random().toString(36).slice(2, 8)}.com`, plan = "pro") {
+  const r = await call("/admin/accounts", { method: "POST", token: OWNER, json: { name: "Loja SES", email: `s${Math.random()}@example.com`, plan } });
   expect(r.status).toBe(201);
   const acc = r.body as { id: string; api_key: string };
   const d = await call("/domains", { method: "POST", token: acc.api_key, json: { name: domain } });
@@ -329,5 +329,50 @@ describe("scheduled emails (Resend-compatible)", () => {
     const now = await call("/emails", { method: "POST", token: acc.api_key, json: { from: `oi@${acc.domain}`, to: "a@example.com", subject: "x", text: "x", scheduled_at: new Date().toISOString() } });
     expect(now.status).toBe(200);
     expect(ses.sent).toHaveLength(1);
+  });
+});
+
+/** Decodes every base64 MIME part of a raw message back to text. */
+function mimeText(raw: string): string {
+  return raw
+    .split(/\r\n\r\n/)
+    .slice(1)
+    .map((chunk) => {
+      const b64 = chunk.split(/\r\n--/)[0]!.replace(/\s+/g, "");
+      try {
+        return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      } catch {
+        return "";
+      }
+    })
+    .join("\n");
+}
+
+describe("Powered by NovaMail footer", () => {
+  async function sendAs(plan: string) {
+    const acc = await sesAccount(undefined, plan);
+    ses.dkim = "SUCCESS";
+    await call(`/domains/${acc.domainId}/verify`, { method: "POST", token: acc.api_key });
+    const before = ses.sent.length;
+    const r = await call("/emails", { method: "POST", token: acc.api_key, json: { from: `Loja <oi@${acc.domain}>`, to: "ana@example.com", subject: "Oi", html: "<html><body><p>Oi</p></body></html>", text: "Oi" } });
+    expect(r.status).toBe(200);
+    return mimeText(ses.sent[before]!.raw);
+  }
+
+  it("is added to HTML and text on Starter and Pro, before </body>", async () => {
+    for (const plan of ["starter", "pro"]) {
+      const body = await sendAs(plan);
+      expect(body).toContain("Powered by <strong");
+      expect(body).toContain("Powered by NovaMail · https://novaemail.online/?ref=badge");
+      expect(body.indexOf('data-nm-badge="1"')).toBeLessThan(body.indexOf("</body>"));
+    }
+  });
+
+  it("is not added on Scale or on internal brand accounts", async () => {
+    for (const plan of ["scale", "internal"]) {
+      const body = await sendAs(plan);
+      expect(body).toContain("<p>Oi</p>");
+      expect(body).not.toContain("Powered by");
+    }
   });
 });

@@ -1,3 +1,5 @@
+import { ownerRoutes } from "./owner/panel";
+import { support } from "./routes/support";
 import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
@@ -13,6 +15,9 @@ import { contactEvents, contactTags, funnels, processFunnels } from "./routes/fu
 import { track } from "./routes/track";
 import { crmFields, people, segments } from "./routes/crm";
 import { processWarmups } from "./lib/ip-pools";
+import { processAds } from "./lib/ads";
+import { processBoosts } from "./lib/boosts";
+import { processPodcasts } from "./lib/podcast";
 import { cleanupPending, forms, publicForms } from "./routes/forms";
 import { reports } from "./routes/reports";
 import { team } from "./routes/team";
@@ -38,6 +43,18 @@ import { site } from "./site";
 import { docsHtml, openapi } from "./openapi";
 
 export { NovaDB } from "./lib/dodb";
+import { publications, refreshPendingSiteDomains } from "./routes/publications";
+import { growthPublications, polls } from "./routes/growth";
+import { monetize, monetizePublications } from "./routes/monetize";
+import { shopPublications } from "./routes/shop";
+import { publicMonetize, stripeCreatorHooks } from "./routes/monetize-public";
+import { adsPublications } from "./routes/ads";
+import { boostPublications, boosts } from "./routes/boosts";
+import { podcastPublications } from "./routes/podcast";
+import { publicPodcast } from "./routes/podcast-public";
+import { communityPublications, publicCommunity } from "./routes/community";
+import { publicGrowth } from "./routes/growth-public";
+import { publicationByHost, renderPublication, serveNewsletterSitemapIndex, serveNewsletterPath, serveSponsorDirectory } from "./routes/newsletter-site";
 
 export const VERSION = "0.1.0";
 
@@ -116,8 +133,13 @@ app.route("/hooks/postal", postalHooks);
 // Amazon SES events via SNS (signature-verified, our topic only).
 app.route("/hooks/ses", sesHooks);
 app.route("/hooks/stripe", stripeHooks);
+app.route("/hooks/stripe-creator", stripeCreatorHooks);
 app.route("/u", unsubscribe);
 app.route("/f", publicForms);
+app.route("/g", publicGrowth);
+app.route("/g", publicMonetize);
+app.route("/g", publicPodcast);
+app.route("/g", publicCommunity);
 app.route("/d", publicDomains);
 app.route("/public/tools", publicTools);
 app.route("/hooks/store", storeHooks);
@@ -141,10 +163,21 @@ app.route("/emails", emails);
 
 app.route("/auth", auth);
 
-for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usage", "/me", "/billing", "/audiences", "/broadcasts", "/templates", "/media", "/funnels", "/contacts", "/people", "/segments", "/crm", "/forms", "/reports", "/team", "/stores", "/commerce", "/ai", "/tools", "/deals", "/pipelines", "/tasks", "/integrations", "/channels", "/messages"]) {
+for (const path of ["/domains", "/api-keys", "/webhooks", "/suppressions", "/usage", "/me", "/billing", "/audiences", "/broadcasts", "/templates", "/media", "/funnels", "/contacts", "/people", "/segments", "/crm", "/forms", "/reports", "/team", "/stores", "/commerce", "/ai", "/tools", "/deals", "/pipelines", "/tasks", "/integrations", "/channels", "/messages", "/publications", "/polls", "/monetize", "/boosts"]) {
   app.use(path, requireApiKey, requireFullAccess);
   app.use(`${path}/*`, requireApiKey, requireFullAccess);
 }
+app.route("/publications", publications);
+app.route("/publications", monetizePublications);
+app.route("/publications", shopPublications);
+app.route("/publications", adsPublications);
+app.route("/publications", boostPublications);
+app.route("/publications", podcastPublications);
+app.route("/publications", communityPublications);
+app.route("/boosts", boosts);
+app.route("/publications", growthPublications);
+app.route("/polls", polls);
+app.route("/monetize", monetize);
 app.route("/domains", domains);
 app.route("/api-keys", apiKeys);
 app.route("/webhooks", webhooks);
@@ -179,6 +212,7 @@ app.route("/messages", messages);
 // Platform owner.
 app.use("/admin/*", requireOwner);
 app.route("/admin", admin);
+app.route("/support", support);
 
 app.notFound((c) => c.json({ statusCode: 404, name: "not_found", message: "Route not found." }, 404));
 app.onError((err, c) => {
@@ -204,6 +238,9 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
   }
   // Old host: public pages move to the new domain (301); the dashboard, /api, /d/ and email images keep working here.
   const legacy = !!env.LEGACY_APP_HOST && url.hostname === env.LEGACY_APP_HOST;
+  if (legacy && (url.pathname === "/n" || url.pathname.startsWith("/n/"))) {
+    return new Response(null, { status: 301, headers: { location: `${env.APP_URL}${url.pathname}${url.search}`, "cache-control": "public, max-age=86400" } });
+  }
   if (legacy && !url.pathname.startsWith("/api") && !url.pathname.startsWith("/d/")) {
     const hasSession = /(?:^|;\s*)nm_session=/.test(req.headers.get("cookie") ?? "");
     if (site(req, hasSession)) {
@@ -211,6 +248,11 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
     }
   }
   if (appHost && (url.hostname === appHost || legacy)) {
+    // Owner dashboard (/dashboard, password) + first-party analytics (/t.js, /e).
+    if (!legacy) {
+      const owner = await ownerRoutes(req, withDb(env));
+      if (owner) return owner;
+    }
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       url.pathname = url.pathname.slice(4) || "/";
       return app.fetch(new Request(url, req), withDb(env), ctx);
@@ -218,6 +260,10 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
     if (url.pathname.startsWith("/d/")) {
       return app.fetch(req, withDb(env), ctx);
     }
+    // Newsletter websites hosted on our domain: /n/<slug>/...
+    if (url.pathname === "/n/sitemap.xml") return serveNewsletterSitemapIndex(withDb(env));
+    if (url.pathname.startsWith("/n/") && (req.method === "GET" || req.method === "HEAD")) return serveNewsletterPath(withDb(env), url, req);
+    if (url.pathname === "/sponsors" && (req.method === "GET" || req.method === "HEAD")) return serveSponsorDirectory(withDb(env), url, req);
     // Public marketing site (server-rendered for search engines and AI crawlers).
     const page = site(req, /(?:^|;\s*)nm_session=/.test(req.headers.get("cookie") ?? ""));
     if (page) {
@@ -236,6 +282,14 @@ export async function route(req: Request, env: Env, ctx: ExecutionContext): Prom
       return new Response(res.body, { status: res.status, headers: h });
     }
   }
+  // Customers' own domains (Cloudflare for SaaS) serve their newsletter website at the root.
+  const host = url.hostname.toLowerCase();
+  const apiHost = new URL(env.PUBLIC_URL).hostname;
+  if (host !== apiHost && host !== appHost && !/(^|\.)(novaemail\.online|nexaclouds\.online|workers\.dev)$/.test(host) && host !== "localhost" && (req.method === "GET" || req.method === "HEAD")) {
+    const e = withDb(env);
+    const pub = await publicationByHost(e, host);
+    if (pub) return renderPublication(e, pub, "", url.pathname, url, req);
+  }
   return app.fetch(req, withDb(env), ctx);
 }
 
@@ -250,6 +304,12 @@ export default {
     ctx.waitUntil(processScheduled(e).then((r) => r.due && console.log(JSON.stringify({ level: "info", scheduled: r }))));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 13) ctx.waitUntil(cleanupPending(e));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() % 5 === 0) ctx.waitUntil(processCarts(e).then((n) => n && console.log(JSON.stringify({ level: "info", abandoned_carts: n }))));
+    // Newsletter-website domains waiting for DNS go live (and the owner is e-mailed) without anyone clicking "Check".
+    if (new Date(_ctrl.scheduledTime).getUTCMinutes() % 5 === 2) ctx.waitUntil(refreshPendingSiteDomains(e).then((n) => n && console.log(JSON.stringify({ level: "info", site_domains_live: n }))).catch(() => null));
     if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 7) ctx.waitUntil(processWarmups(e).then((n) => n && console.log(JSON.stringify({ level: "info", warmups: n }))));
+    // Sponsorships: refunds past their deadline and the advertiser's report e-mail.
+    if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 41) ctx.waitUntil(processBoosts(e).then((n) => n && console.log(JSON.stringify({ level: "info", boosts: n }))).catch((err) => console.log(JSON.stringify({ level: "error", boosts: String(err).slice(0, 200) }))));
+    if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 53) ctx.waitUntil(processPodcasts(e).then((n) => n && console.log(JSON.stringify({ level: "info", podcast_uploads_cleaned: n }))).catch((err) => console.log(JSON.stringify({ level: "error", podcasts: String(err).slice(0, 200) }))));
+    if (new Date(_ctrl.scheduledTime).getUTCMinutes() === 23) ctx.waitUntil(processAds(e).then((n) => n && console.log(JSON.stringify({ level: "info", ads: n }))).catch((err) => console.log(JSON.stringify({ level: "error", ads: String(err).slice(0, 200) }))));
   },
 } satisfies ExportedHandler<Env, WebhookJob>;
