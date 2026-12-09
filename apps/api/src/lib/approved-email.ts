@@ -171,7 +171,7 @@ const PT: [string, string][] = [
 ]
 ];
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function swap(s: string, from: string, to: string) {
   if (!s.includes(from)) throw new Error(`approved layout changed: missing ${from.slice(0, 50)}`);
   return s.replace(from, () => to);

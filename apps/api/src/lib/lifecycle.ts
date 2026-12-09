@@ -1,9 +1,10 @@
 // NovaMail's own lifecycle email: welcome on signup, plan confirmation on payment, and a
 // free→paid nurture funnel that runs on NovaMail's own funnel engine (dogfooding).
-import { designToText, renderDesign, type Block, type Design } from "@novamail/email";
+import { designToText, esc, safeUrl, type Block, type Design } from "@novamail/email";
 import type { Env } from "../env";
 import { prefixedId } from "./crypto";
 import { EXTRA_PACK, planOf, type PlanId } from "./plans";
+import { approvedEmail } from "./approved-email";
 import { sendSystemEmail } from "./system-mail";
 
 const APP = "https://novaemail.online";
@@ -11,7 +12,22 @@ const theme = { background: "#f4f4f5", content: "#ffffff", text: "#09090b", mute
 const logo: Block = { id: "logo", type: "heading", text: "✉ NovaMail", size: 20 };
 const foot = (unsub = true): Block => ({ id: "foot", type: "footer", html: "NovaMail · Email marketing that reaches the inbox", unsubscribe: unsub });
 const design = (preheader: string, blocks: Block[], unsub = true): Design => ({ version: 1, preheader, theme, blocks: [logo, ...blocks, foot(unsub)] });
-const render = (subject: string, d: Design) => ({ subject, html: renderDesign(d, { title: subject }), text: designToText(d) });
+function render(subject: string, d: Design) {
+  const heading = d.blocks.find(b => b.type === "heading" && b.id !== "logo");
+  const button = d.blocks.find(b => b.type === "button");
+  const footer = d.blocks.find(b => b.type === "footer");
+  const paragraphs = d.blocks.flatMap(b => {
+    if (b.type === "text") return [b.html];
+    if (b.type === "image") return [`<img src="${esc(safeUrl(b.src))}" alt="${esc(b.alt ?? "")}" style="width:100%;height:auto">`];
+    return [];
+  });
+  const legal = (footer?.type === "footer" ? footer.html : "NovaMail") +
+    (footer?.type === "footer" && footer.unsubscribe !== false ? ' · <a href="{{unsubscribe_url}}" style="color:#ffffff;font-weight:700;text-decoration:underline">Unsubscribe</a>' : "");
+  const message = approvedEmail({ lang: "en", subject, title: heading?.type === "heading" ? heading.text : subject,
+    preheader: d.preheader ?? subject, paragraphs, cta: button?.type === "button" ? button.text : "Open NovaMail",
+    url: button?.type === "button" ? button.href : APP, legal });
+  return { ...message, text: designToText(d) };
+}
 
 export function welcomeEmail() {
   return render(
@@ -108,7 +124,7 @@ export async function setupNurture(env: Env) {
   const tplIds: string[] = [];
   for (const n of NURTURE) {
     const name = `Nurture · ${n.key}`;
-    const html = renderDesign(n.design, { title: n.subject });
+    const { html } = render(n.subject, n.design);
     const existing = await env.DB.prepare("SELECT id FROM templates WHERE account_id = ? AND name = ?").bind(acc, name).first<{ id: string }>();
     if (existing) {
       await env.DB.prepare("UPDATE templates SET subject = ?, design = ?, html = ?, text = ?, updated_at = ? WHERE id = ?").bind(n.subject, JSON.stringify(n.design), html, designToText(n.design), now, existing.id).run();
